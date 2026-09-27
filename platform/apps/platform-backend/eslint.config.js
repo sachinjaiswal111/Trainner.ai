@@ -1,0 +1,2 @@
+const baseConfig = require("@trainerr/eslint-config/base.js");
+module.exports = [...baseConfig];

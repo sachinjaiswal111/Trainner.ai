@@ -1,0 +1,54 @@
+Discussion Summary - 2026-09-26
+Topic: Monorepo folder/project structure scaffold (no trainer CRUD yet)
+
+Request: Read __CLONABLE_PROJECT_SETUP_INSTRUCTIONS__.md + product-idea.txt and create the
+folder and project structure for Trainerr.ai.
+
+Clarified via question before implementing:
+- Names: scope @trainerr; apps platform-backend (PB), search-service-worker (SSLW), frontend.
+- "SQS" = queue infra only (@trainerr/sqs + LocalStack + CDK), no gateway app.
+- Scope: full scaffold, PB runnable, no CRUD code.
+- DB: local Postgres (docker). Admin auth now.
+- Login: phone + password; WhatsApp OTP only for first password set / reset.
+- WhatsApp: provider-agnostic package with a console dev driver.
+- RBAC: roles only from admin_roles (SUPER_ADMIN, ADMIN, VERIFIER).
+- Schema: the full schema now, from schema.js (replaced the earlier PDF).
+- Admin identity: admins.user_id -> users (login via users.phone/users.password).
+
+Changes made:
+- platform/ workspace: package.json, pnpm-workspace.yaml, .npmrc, .gitignore,
+  docker-compose.yml (project "trainerr", postgres on 5433, localstack), localstack init script.
+- packages: tsconfig, eslint-config, enums, permissions, types, logger, tracing, http, db
+  (51 tables = 50 from schema.js + auth_otps; 8 pg enums; 64 named FKs; migration
+  0000_initial_schema; db:seed), dal (auth repositories + row types for all tables), sqs,
+  crypto, whatsapp, ui (shadcn button/input/label/card/sonner + wrappers).
+- apps/platform-backend: blueprint server stack + auth module (otp/request, password/set,
+  login, refresh, logout, me), middlewares, SQS trainer-event producer, keypair +
+  seed-super-admin scripts.
+- apps/search-service-worker: local long-poll + Lambda handler + CDK stack; stub indexer.
+- apps/frontend: Vite/React 19/Tailwind v4 admin console with login, set-password (OTP),
+  dashboard, memory-only access token + refresh-cookie rehydration.
+- Repo root: CLAUDE.md, .claude/settings.json + prompt-logging hooks,
+  .claude/skills/architecture/SKILL.md, .gitignore.
+
+Verification:
+- pnpm typecheck, pnpm lint (0 warnings), pnpm -r run build all pass.
+- db:migrate creates 51 tables with no identifier truncation; db:seed OK.
+- curl: /health on 4000 and 4002 OK; unknown route -> 404 ROUTE_NOT_FOUND; full auth flow
+  (PASSWORD_NOT_SET, validation, malformed JSON, no-enumeration OTP, cooldown, wrong OTP,
+  OTP reuse, lockout at 5 attempts, login, /me, refresh rotation, reset revokes old refresh
+  token, old password rejected, logout).
+- SQS: valid trainer.upserted consumed by SSLW (stub log, trace ids); invalid payload dropped.
+- Browser (gstack browse): login -> dashboard, session survives reload, logout.
+
+Issues found and fixed during verification:
+- Drizzle auto FK names > 63 chars were silently truncated by Postgres -> all FKs explicitly named.
+- set-password committed the password before token signing; signing now happens inside the transaction.
+- TS2742 in apps -> declaration emit disabled in app tsconfigs.
+- docker compose default project name "platform" collided with another local project
+  (~/Downloads/Personal/Personal_Target_Projects/Policad/platform) and recreated its stopped
+  localstack container. Project name now pinned; that project's container is recreated by
+  running `docker compose up` in its folder.
+
+Open items: see "Still open" in .claude/skills/architecture/SKILL.md. `cdk synth` passes
+(with placeholder env vars). Next task: Trainer CRUD in PB.

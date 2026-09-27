@@ -1,0 +1,33 @@
+# Explicit project name: the folder is called `platform`, which collides with
+# other projects' compose stacks (compose derives the name from the folder).
+name: trainerr
+
+services:
+  postgres:
+    image: postgres:16
+    ports:
+      # Host 5433: a native Postgres commonly already owns 5432.
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: trainerr
+      POSTGRES_PASSWORD: trainerr
+      POSTGRES_DB: trainerr
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trainerr -d trainerr"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  localstack:
+    image: localstack/localstack:3
+    ports:
+      - "4566:4566"
+    environment:
+      - SERVICES=sqs
+    volumes:
+      - "./scripts/localstack-init:/etc/localstack/init/ready.d"
+
+volumes:
+  postgres-data:

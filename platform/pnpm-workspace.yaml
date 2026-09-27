@@ -1,0 +1,9 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+# pnpm 10+ blocks dependency postinstall scripts by default - allow the ones
+# that genuinely need a native build step.
+allowBuilds:
+  "@swc/core": true
+  esbuild: true
+  protobufjs: true

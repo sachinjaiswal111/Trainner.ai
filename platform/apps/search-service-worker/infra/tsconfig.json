@@ -1,0 +1,5 @@
+{
+  "extends": "@trainerr/tsconfig/base.json",
+  "compilerOptions": { "noEmit": true },
+  "include": ["bin", "lib"]
+}

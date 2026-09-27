@@ -1,0 +1,11 @@
+{
+  "extends": "@trainerr/tsconfig/base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    // Apps are executables - no .d.ts, and declaration emit would demand
+    // portable names for inferred Express handler types (TS2742).
+    "declaration": false,
+    "declarationMap": false
+  },
+  "include": ["src", "scripts"]
+}

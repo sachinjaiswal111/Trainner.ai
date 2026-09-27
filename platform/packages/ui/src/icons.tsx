@@ -1,0 +1,21 @@
+// The ONLY lucide import site. Feature code imports semantic names.
+export {
+  Loader2 as IconLoader,
+  Plus as IconPlus,
+  Pencil as IconEdit,
+  Trash2 as IconTrash,
+  Eye as IconView,
+  EyeOff as IconEyeOff,
+  Copy as IconCopy,
+  Check as IconCheck,
+  X as IconClose,
+  MoreVertical as IconMore,
+  ArrowLeft as IconArrowLeft,
+  LogOut as IconLogOut,
+  Mail as IconMail,
+  Phone as IconPhone,
+  Users as IconUsers,
+  Settings as IconSettings,
+  RefreshCw as IconRefresh,
+  Upload as IconUpload,
+} from "lucide-react";

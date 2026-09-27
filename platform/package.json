@@ -1,0 +1,15 @@
+{
+  "name": "trainerr-platform",
+  "private": true,
+  "version": "0.0.0",
+  "packageManager": "pnpm@10.34.5",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "pnpm -r run build",
+    "build:backend": "pnpm --filter @trainerr/platform-backend... --filter @trainerr/search-service-worker... --workspace-concurrency=1 run build",
+    "predev": "docker compose up -d && npx kill-port 4000 && npx kill-port 4002",
+    "dev": "pnpm -r --parallel run dev",
+    "lint": "pnpm -r run lint",
+    "typecheck": "pnpm -r run typecheck"
+  }
+}

@@ -1,0 +1,8 @@
+This will be a monorepo project made in javascript + typescript.
+It will have following apps:
+1. Platform Backend (PB)
+2. Frontend
+3. SQS
+4. Search Service Lambda Worker (SSLW)
+
+Nothing is ready and we will start from PB with CRUD operations to create Trainer.
