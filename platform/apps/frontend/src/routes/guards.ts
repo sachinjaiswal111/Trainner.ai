@@ -1,6 +1,7 @@
 import { redirect, type LoaderFunction } from "react-router-dom";
 import { ADMIN_ROLE, type AdminRole } from "@trainerr/permissions";
 import { useAuthStore } from "@/stores/auth.store";
+import { isTrainerWhatsAppVerified } from "@/stores/trainer-verification.store";
 import { ROUTE_PATHS } from "./route-paths";
 
 export function homePathFor(role: AdminRole): string {
@@ -27,6 +28,12 @@ export function requireRole(...roles: AdminRole[]): LoaderFunction {
     return null;
   };
 }
+
+// Trainer onboarding: the next step requires a (non-expired) WhatsApp verification.
+export const requireTrainerWhatsAppVerified: LoaderFunction = () => {
+  if (!isTrainerWhatsAppVerified()) throw redirect(ROUTE_PATHS.TRAINER_VERIFY_WHATSAPP);
+  return null;
+};
 
 export const redirectIfAuthenticated: LoaderFunction = () => {
   const { status, user } = useAuthStore.getState();

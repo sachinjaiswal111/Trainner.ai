@@ -8,4 +8,5 @@ export * from "./auth/login.dto";
 export * from "./auth/request-otp.dto";
 export * from "./auth/set-password.dto";
 export * from "./auth/auth-session";
+export * from "./trainer-verification/trainer-otp.dto";
 export * from "./messages/trainer-event.message";

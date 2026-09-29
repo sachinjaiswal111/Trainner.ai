@@ -1,0 +1,110 @@
+Discussion Summary - 2026-09-29
+Topic: Trainer onboarding step 1 - standalone WhatsApp OTP verification
+
+Request: Implement ONLY trainer onboarding step 1: trainer enters a WhatsApp number, backend
+sends an OTP via WATI, trainer enters it, backend verifies it, frontend navigates to the next
+onboarding page. Separate from admin auth. No trainer records, profiles, passwords, or later steps.
+
+Decisions (asked before implementing):
+- WATI: build the driver from WATI's public docs (no credentials/docs in the repo).
+- Proof of verification: short-lived trainer-specific verification token (not a session).
+- Tests: add vitest to platform-backend (and to @trainerr/whatsapp for the driver).
+
+Implemented:
+- enums: OTP_PURPOSE.TRAINER_AUTH = "trainer_auth"; ADMIN_OTP_PURPOSES (password_set, password_reset).
+- types: requestTrainerOtpDto, verifyTrainerOtpDto, TRAINER_OTP_LENGTH, TRAINER_OTP_REGEX,
+  TrainerOtpRequested, TrainerOtpCooldownDetail, TrainerWhatsAppVerified; error codes
+  OTP_RESEND_COOLDOWN, WHATSAPP_DELIVERY_FAILED. Admin requestOtpDto narrowed to ADMIN_OTP_PURPOSES.
+- dal: authOtpsRepository.reserveOtpAttempt(id, max) - atomic conditional increment.
+- db: migration 0001_add_trainer_auth_otp_purpose.sql (ALTER TYPE otp_purpose ADD VALUE 'trainer_auth').
+- whatsapp: WATI driver + WhatsAppDeliveryError; console driver now logs "NOT SENT (console driver)".
+- platform-backend: module app/trainer-verification (routes, DTO re-exports, controllers,
+  request/verify/token services, tests); env WATI_* + TRAINER_VERIFICATION_SECRET /
+  TRAINER_VERIFICATION_TOKEN_TTL_SECONDS (.env.example updated; a random dev secret was appended
+  to the gitignored local .env); utils/whatsapp.ts passes WATI config.
+- frontend: /trainer/verify-whatsapp page (number step -> OTP step, resend countdown, loading and
+  error states, double-submit guards), memory-only trainer-verification store,
+  requireTrainerWhatsAppVerified guard, /trainer/onboarding PLACEHOLDER page.
+  Admin set-password page / route-paths: type-only change to AdminOtpPurpose.
+
+API (public, /api/v1/trainer-verification):
+- POST /otp/request { whatsappNumber } -> 200 { expiresInSeconds: 300, resendAvailableInSeconds: 60 }
+  | 400 VALIDATION_FAILED | 429 OTP_RESEND_COOLDOWN (errors[0].retryAfterSeconds)
+  | 503 WHATSAPP_DELIVERY_FAILED. With the console driver the message says the code was written to
+  the server log and NOT sent on WhatsApp.
+- POST /otp/verify { whatsappNumber, otp } -> 200 { whatsappNumber, verificationToken, expiresInSeconds: 1800 }
+  | 400 OTP_INVALID (wrong / none / reused) | 400 OTP_EXPIRED | 429 OTP_TOO_MANY_ATTEMPTS.
+
+OTP security behaviour:
+- 6-digit code from crypto randomInt; only an HMAC-SHA256 (OTP_HASH_SECRET) is stored.
+- TTL 300s, max 5 attempts, 60s resend cooldown (shared OTP_* env); a new code consumes older ones.
+- Attempt reserved atomically BEFORE the hash comparison -> concurrent guesses can't exceed the limit.
+- consumeOtp is a conditional UPDATE -> exactly one concurrent correct submission succeeds; replay fails.
+- Failed WhatsApp send -> code voided, 503, retry not blocked by cooldown.
+- No user/trainer lookup -> response never reveals whether a number has an account.
+- The code is never logged except by the dev-only console driver (which refuses production).
+
+Separation from admin auth:
+- Own purpose (trainer_auth), own routes/module, own token secret; admin /auth/otp/request rejects
+  trainer_auth (verified live); a trainer code can't be used on /auth/password/set (verified live).
+- No admin session, cookie or JWT; no users/trainers rows created or modified.
+
+Verification token:
+- HS256 JWT { whatsappNumber, purpose: "trainer_whatsapp_verified" }, secret TRAINER_VERIFICATION_SECRET,
+  TTL 30 min. verifyTrainerVerificationToken() returns the number or throws.
+- Frontend keeps it in memory only (zustand); a reload drops it.
+- NOT yet checked by any endpoint - no next-step API exists yet.
+
+WATI (configuration and limitations):
+- WHATSAPP_DRIVER=wati + WATI_API_ENDPOINT (https://live-mt-server.wati.io/<tenant_id>),
+  WATI_ACCESS_TOKEN, WATI_OTP_TEMPLATE_NAME, WATI_OTP_TEMPLATE_PARAM_NAME, optional WATI_BROADCAST_NAME.
+- Contract from WATI public docs (help-center articles on template webhooks and Make.com):
+  POST /api/v2/sendTemplateMessage?whatsappNumber=<number without +>, Bearer token,
+  { template_name, broadcast_name, parameters: [{ name, value }] }; response result / receivers[].
+- Real delivery has NOT been tested - no WATI account, credentials or approved template.
+- The driver is app-wide: with wati enabled, ADMIN OTPs (password set/reset) use the same template.
+  It must therefore be worded generically; separate templates per purpose would need new code.
+
+Tests and validation (2026-09-29):
+- platform-backend: typecheck, lint, build OK; vitest 15/15 (generation + hash-only storage,
+  cooldown, resend invalidates older code, delivery failure, success + token, invalid, none
+  requested, expired, replay, concurrent correct, attempt lock, concurrent wrong guesses,
+  admin OTP isolation, DTO validation, forged token).
+- @trainerr/whatsapp: typecheck, build OK; vitest 8/8 (URL/header/body, 6 failure modes with no
+  code/token leaks, missing config).
+- frontend: typecheck, lint, build OK (2 react-hooks/purity lint errors fixed in the countdown).
+- Migration applied to local docker Postgres (localhost:5433, APP_ENV=development); the enum now
+  has password_set, password_reset, trainer_auth.
+- Live API (curl via the Vite proxy): request 200 + console "NOT SENT"; cooldown 429 (59s);
+  wrong 400 OTP_INVALID; correct 200 + token; reuse 400; expired 400 OTP_EXPIRED; 5 wrong ->
+  4x OTP_INVALID then OTP_TOO_MANY_ATTEMPTS, then correct code also 429; 10 parallel wrong ->
+  attempts stored = 5; 5 parallel correct -> 1x 200, 4x 400; invalid number/otp 400; DB holds
+  hashes only; WATI pointed at a closed port -> 503 twice, both codes voided, token not logged;
+  admin endpoints: trainer_auth 400, password_reset 200 (generic), bad login 401.
+- Token: real token accepted; forged, wrong-purpose, expired, tampered rejected.
+- Browser (headless Chromium via playwright-core in the scratchpad dir, against `vite preview` of
+  the fresh build on :4173): 14/14 checks passed - guard redirect, number screen, client
+  validation, OTP screen, "not sent" toast with console driver, resend countdown disabled,
+  invalid OTP shows error without navigating, correct OTP -> /trainer/onboarding, token not in
+  localStorage/sessionStorage/cookies, reload drops the proof, admin /login renders.
+- Admin login with real credentials was NOT tested (no admin password available).
+
+Bugs found and fixed during validation:
+- The shared verify DTO regex had lost its backslash (^d{6}$), so every correct code was rejected.
+  Now TRAINER_OTP_REGEX = /^\d{6}$/, shared by the DTO and the FE form, with a DTO test.
+- The backend test file used top-level await (broke PB typecheck/build) -> static imports.
+- With the console driver the UI said "sent on WhatsApp" -> message now depends on the driver.
+
+Dev environment notes:
+- A running Vite dev server keeps a stale pre-bundled @trainerr/types. Restart the user's
+  :5173 server with `vite --force` (or `rm -rf apps/frontend/node_modules/.vite`) before
+  testing there; until then the OTP form on :5173 silently fails validation.
+- The production build calls http://localhost:4000 directly (not the proxy). Browser tests against
+  :4173 needed CORS_ORIGINS to include http://localhost:4173 (process env only; no file changed).
+
+Remaining work / next onboarding phase:
+- Configure WATI (tenant endpoint, token, approved generic OTP template) and test real delivery.
+- The next onboarding step's API must require and check the verification token
+  (verifyTrainerVerificationToken) and decide how trainer identity/session continues.
+- Optional hardening: IP rate limiting on /otp/request; serialise concurrent requests for the same
+  number (two simultaneous requests can both send; only the newer code is valid).

@@ -10,7 +10,8 @@
     "build": "tsup src/instrumentation.ts --format cjs --sourcemap --clean",
     "start": "node dist/instrumentation.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint src scripts"
+    "lint": "eslint src scripts",
+    "test": "vitest run"
   },
   "dependencies": {
     "@trainerr/crypto": "workspace:*",
@@ -45,6 +46,7 @@
     "eslint": "^9.9.0",
     "tsup": "^8.5.1",
     "tsx": "^4.16.2",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
   }
 }

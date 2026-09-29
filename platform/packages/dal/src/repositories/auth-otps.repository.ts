@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import { authOtps } from "@trainerr/db";
 import type { OtpPurpose } from "@trainerr/enums";
 import { withSpan } from "@trainerr/tracing";
@@ -41,6 +41,21 @@ export async function incrementOtpAttempts(id: number, db: DbClient = getDb()): 
       .where(eq(authOtps.id, id))
       .returning({ attempts: authOtps.attempts });
     return row?.attempts ?? 0;
+  }, ATTRS);
+}
+
+// Reserves one verification attempt atomically: increments only while the OTP
+// is unconsumed and below `maxAttempts`. Returns the new count, or undefined
+// when no attempt is left (limit hit or consumed). Concurrent guesses can
+// never exceed the limit - the check and the increment are one statement.
+export async function reserveOtpAttempt(id: number, maxAttempts: number, db: DbClient = getDb()): Promise<number | undefined> {
+  return withSpan("db.auth_otps.reserveOtpAttempt", async () => {
+    const [row] = await db
+      .update(authOtps)
+      .set({ attempts: sql`${authOtps.attempts} + 1` })
+      .where(and(eq(authOtps.id, id), isNull(authOtps.consumedAt), lt(authOtps.attempts, maxAttempts)))
+      .returning({ attempts: authOtps.attempts });
+    return row?.attempts;
   }, ATTRS);
 }
 

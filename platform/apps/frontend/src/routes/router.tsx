@@ -2,7 +2,7 @@ import { createBrowserRouter, Navigate, Outlet } from "react-router-dom";
 import { ADMIN_ROLES } from "@trainerr/permissions";
 import { AppShell } from "@/components/app-shell";
 import { ROUTE_PATHS } from "./route-paths";
-import { requireRole, redirectIfAuthenticated } from "./guards";
+import { requireRole, redirectIfAuthenticated, requireTrainerWhatsAppVerified } from "./guards";
 
 export const router = createBrowserRouter([
   {
@@ -31,6 +31,16 @@ export const router = createBrowserRouter([
             lazy: () => import("@/app/dashboard/pages/dashboard.page").then((m) => ({ Component: m.default })),
           },
         ],
+      },
+      {
+        path: ROUTE_PATHS.TRAINER_VERIFY_WHATSAPP,
+        lazy: () => import("@/app/trainer-verification/pages/verify-whatsapp.page").then((m) => ({ Component: m.default })),
+      },
+      {
+        path: ROUTE_PATHS.TRAINER_ONBOARDING,
+        loader: requireTrainerWhatsAppVerified,
+        lazy: () =>
+          import("@/app/trainer-onboarding/pages/trainer-onboarding-placeholder.page").then((m) => ({ Component: m.default })),
       },
       {
         path: ROUTE_PATHS.UNAUTHORIZED,

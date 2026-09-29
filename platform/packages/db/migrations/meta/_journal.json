@@ -8,6 +8,13 @@
       "when": 1790448109545,
       "tag": "0000_initial_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1790704780797,
+      "tag": "0001_add_trainer_auth_otp_purpose",
+      "breakpoints": true
     }
   ]
 }

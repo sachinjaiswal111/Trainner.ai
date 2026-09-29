@@ -82,5 +82,12 @@ export type DeliveryMode = ValuesOf<typeof DELIVERY_MODE>;
 export const OTP_PURPOSE = {
   PASSWORD_SET: "password_set",
   PASSWORD_RESET: "password_reset",
+  // Trainer onboarding step 1: proves possession of a WhatsApp number.
+  // Independent of admin auth - never accepted by /auth endpoints.
+  TRAINER_AUTH: "trainer_auth",
 } as const;
 export type OtpPurpose = ValuesOf<typeof OTP_PURPOSE>;
+
+// The purposes the ADMIN auth flow (/auth/otp/request) may use.
+export const ADMIN_OTP_PURPOSES = [OTP_PURPOSE.PASSWORD_SET, OTP_PURPOSE.PASSWORD_RESET] as const;
+export type AdminOtpPurpose = (typeof ADMIN_OTP_PURPOSES)[number];

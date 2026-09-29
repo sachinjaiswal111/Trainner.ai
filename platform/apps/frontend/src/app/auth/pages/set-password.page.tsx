@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { OTP_PURPOSE, type OtpPurpose } from "@trainerr/enums";
+import { OTP_PURPOSE, type AdminOtpPurpose } from "@trainerr/enums";
 import type { SetPasswordDto } from "@trainerr/types";
 import { Button, IconLoader, Input, Label, toast } from "@trainerr/ui";
 import { useRequestOtp } from "@/api/auth/request-otp.queries";
@@ -20,7 +20,7 @@ import {
 import { AuthCard } from "../components/auth-card";
 import { FieldError } from "../components/field-error";
 
-function parsePurpose(value: string | null): OtpPurpose {
+function parsePurpose(value: string | null): AdminOtpPurpose {
   return value === OTP_PURPOSE.PASSWORD_RESET ? OTP_PURPOSE.PASSWORD_RESET : OTP_PURPOSE.PASSWORD_SET;
 }
 

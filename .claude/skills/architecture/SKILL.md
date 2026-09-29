@@ -44,7 +44,7 @@ No gateway app. "SQS" in product-idea.txt = queue infra, not an app.
 | dal | the only code that queries; repositories + row types for every table | PB, SSLW |
 | sqs | thin SQS wrapper | PB (producer), SSLW |
 | crypto | safeEqual, hmacSha256Hex, generateNumericCode, signing | PB |
-| whatsapp | provider-agnostic `WhatsAppSender`; only `console` driver (refuses production) | PB |
+| whatsapp | provider-agnostic `WhatsAppSender` (`sendOtp` resolves only when the provider accepted, else throws `WhatsAppDeliveryError`); drivers `console` (dev only, logs "NOT SENT", refuses production) and `wati` (see Trainer WhatsApp verification) | PB |
 | ui | shadcn primitives (button, input, label, card, sonner) + icon/toast/date/clipboard wrappers | FE |
 
 `@trainerr/email` (SES) from the blueprint is intentionally not created yet (nothing uses it).
@@ -74,6 +74,8 @@ Only `@trainerr/dal` imports `@trainerr/db`. Repos: every fn wrapped in
 - `users.token_version` (int, default 0) - bump to revoke all refresh tokens.
 - `users.phone_verified_at` (timestamptz null).
 - `auth_otps` table (phone, purpose `otp_purpose` enum, code_hash, expires_at, attempts, consumed_at).
+  Purposes: `password_set`, `password_reset` (admin - `ADMIN_OTP_PURPOSES`, the only ones the
+  admin DTO accepts) and `trainer_auth` (trainer onboarding step 1, migration `0001`).
 - `users.trainer_account_status` / `buyer_account_status` are nullable.
 
 ## Auth (admin-only for now)
@@ -98,7 +100,46 @@ re-exports it, FE `*.api.ts` imports it. Never hand-type a parallel interface.
 ## API error codes
 `API_ERROR_CODE` in `@trainerr/types`. Message may change, code may not. Current auth codes:
 AUTH_REQUIRED, AUTH_TOKEN_INVALID, AUTH_REFRESH_INVALID, AUTH_INVALID_CREDENTIALS,
-AUTH_PASSWORD_NOT_SET, OTP_INVALID, OTP_EXPIRED, OTP_TOO_MANY_ATTEMPTS, FORBIDDEN.
+AUTH_PASSWORD_NOT_SET, OTP_INVALID, OTP_EXPIRED, OTP_TOO_MANY_ATTEMPTS, FORBIDDEN,
+OTP_RESEND_COOLDOWN (429, `errors[0] = { retryAfterSeconds }`), WHATSAPP_DELIVERY_FAILED (503).
+
+## Trainer WhatsApp verification (trainer onboarding step 1)
+Only step 1 exists: number → WhatsApp OTP → verified → FE navigates on. No trainer/user
+records are created, nothing is persisted beyond `auth_otps`.
+- PB module `app/trainer-verification/`, mounted at `/api/v1/trainer-verification` (public):
+  - `POST /otp/request { whatsappNumber }` (E.164) → `{ expiresInSeconds, resendAvailableInSeconds }`.
+    Within cooldown → 429 OTP_RESEND_COOLDOWN (not silent - FE shows a countdown). Send
+    failure → the code is voided (consumed) and 503 WHATSAPP_DELIVERY_FAILED; never "sent".
+    The success message says "not sent on WhatsApp" when `WHATSAPP_DRIVER=console`.
+  - `POST /otp/verify { whatsappNumber, otp }` → `{ whatsappNumber, verificationToken, expiresInSeconds }`.
+    Errors: OTP_INVALID (wrong/none/reused), OTP_EXPIRED, OTP_TOO_MANY_ATTEMPTS.
+- OTP: 6 digits (`generateNumericCode`, crypto `randomInt`), stored as HMAC (`OTP_HASH_SECRET`,
+  admin's `hashOtp`), same TTL/attempts/cooldown env as admin, newest code invalidates older ones.
+  `TRAINER_OTP_REGEX` in `@trainerr/types` is shared by the DTO and the FE form.
+- Concurrency: an attempt is reserved atomically BEFORE comparing
+  (`authOtpsRepository.reserveOtpAttempt`: `UPDATE ... WHERE attempts < max AND consumed_at IS NULL`),
+  so parallel guesses can't exceed the limit; `consumeOtp` (conditional UPDATE) makes only one
+  correct submission win. No transaction needed - each step is one statement.
+- Separation from admin auth: own purpose, own routes, no user/admin lookup (so no account
+  enumeration), no session, no admin JWT/cookie; admin `/auth/otp/request` rejects `trainer_auth`.
+- Verification token = proof, not a session: HS256 JWT `{ whatsappNumber, purpose: "trainer_whatsapp_verified" }`
+  signed with `TRAINER_VERIFICATION_SECRET` (≠ admin secrets), TTL `TRAINER_VERIFICATION_TOKEN_TTL_SECONDS`
+  (default 1800). `verifyTrainerVerificationToken(token)` returns the number or throws (bad signature,
+  expired, wrong purpose). NOT yet consumed by any endpoint - the next onboarding step must call it.
+- FE: `/trainer/verify-whatsapp` (two-step page) → `/trainer/onboarding` (PLACEHOLDER, guarded by
+  `requireTrainerWhatsAppVerified`). Token lives only in `stores/trainer-verification.store.ts`
+  (memory; a reload drops it and the guard sends the user back to verify).
+- WATI driver: `POST {WATI_API_ENDPOINT}/api/v2/sendTemplateMessage?whatsappNumber=<E.164 without +>`,
+  `Authorization: Bearer WATI_ACCESS_TOKEN`, body `{ template_name, broadcast_name, parameters:[{ name, value: code }] }`;
+  failure = non-2xx, `result !== true`, `isValidWhatsAppNumber === false`, receiver errors, or network/timeout (10s).
+  Env when `WHATSAPP_DRIVER=wati`: WATI_API_ENDPOINT, WATI_ACCESS_TOKEN, WATI_OTP_TEMPLATE_NAME,
+  WATI_OTP_TEMPLATE_PARAM_NAME (required), WATI_BROADCAST_NAME (default trainerr_otp).
+  Built from WATI's public docs; NEVER tested against a real WATI account. The driver is app-wide,
+  so admin OTPs use the same template - it must be worded generically.
+- Tests: vitest in PB (`pnpm --filter @trainerr/platform-backend test`, fake in-memory repo) and
+  `@trainerr/whatsapp` (`fetch` mocked).
+- Dev gotcha: Vite pre-bundles `@trainerr/types` (bucket 1). After rebuilding it, restart
+  `vite` with `--force` or a running dev server keeps serving the stale copy.
 
 ## Distributed tracing
 `initTracing()` runs first in `src/instrumentation.ts` (PB), `src/local/instrumentation.ts`
@@ -110,7 +151,7 @@ No OTLP endpoint → spans print to stdout. PB's `publishTrainerEvent` injects t
 src/ instrumentation.ts server.ts app.ts config/env.config.ts logger/
      middlewares/ (authenticate, require-role, not-found, verify-service-communication-secret)
      utils/ (whatsapp.ts singleton, trainer-events.ts SQS producer - unused until trainer CRUD)
-     app/<module>/ <module>.routes.ts dto/ controllers/ services/ utils/
+     app/<module>/ <module>.routes.ts dto/ controllers/ services/ utils/  (modules: auth, trainer-verification)
 scripts/ generate-keypair.ts seed-super-admin.ts
 ```
 Routes wire paths only; controllers shape req/res (and cookies); services are framework-agnostic.
@@ -125,7 +166,8 @@ batchSize 1, reportBatchItemFailures). Shared core `consumer/process-message.ts`
 - Vite 8 + React 19, Tailwind v4, `@trainerr/ui` source-aliased (bucket 2); `types`/`enums`/`permissions` consumed as built dist via `optimizeDeps.include` (bucket 1 - build packages before `vite dev`).
 - Dev proxy `/api/v1` → `:4000` UNCHANGED (the refresh cookie Path must match what the browser sees).
 - Access token is memory-only (zustand); `main.tsx` restores the session by calling `/auth/refresh` before importing the router. Single-flight refresh in `lib/auth-refresh.ts`.
-- Routes: `/login`, `/set-password?purpose=&phone=`, `/dashboard` (all admin roles, inside `AppShell`), `/unauthorized`, `*`.
+- Routes: `/login`, `/set-password?purpose=&phone=`, `/dashboard` (all admin roles, inside `AppShell`),
+  `/trainer/verify-whatsapp`, `/trainer/onboarding` (placeholder), `/unauthorized`, `*`.
 - `react-hooks` lint: use `useWatch`, not `form.watch()`.
 
 ## Cross-cutting conventions
@@ -141,5 +183,7 @@ HTTP app; winston only (no console.log in app code); one `.env` per app (APP_ENV
 - Uniqueness on link tables (e.g. trainer_skills (trainer_id, skill_id)) - not in schema.js, not added.
 - FK ON DELETE behaviour (currently default NO ACTION everywhere).
 - Search engine for SSLW (OpenSearch / Typesense / Meilisearch / Postgres FTS).
-- Real WhatsApp provider (Meta Cloud API / Twilio / BSP) - add a driver in @trainerr/whatsapp.
-- Trainer auth (users login as trainers/buyers; schema.js says OTP-first).
+- WATI in production: needs a tenant, access token and an approved OTP template (and a decision
+  on one shared template vs. separate admin/trainer templates - separate needs new code).
+- Trainer auth beyond onboarding step 1 (trainer session/login, trainer records, who consumes the
+  verification token) - not decided.
