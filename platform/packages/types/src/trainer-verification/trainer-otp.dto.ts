@@ -1,11 +1,10 @@
 import { z } from "zod";
+import { otpSchema } from "../common/otp.schema";
 import { phoneSchema } from "../common/phone.schema";
 
 // Trainer onboarding step 1 - WhatsApp number verification. Separate from
-// admin auth: no account lookup, no session, no admin tokens.
-
-export const TRAINER_OTP_LENGTH = 6;
-export const TRAINER_OTP_REGEX = /^\d{6}$/; // keep in sync with TRAINER_OTP_LENGTH
+// admin auth: no account lookup before the code is verified, no session, no
+// admin tokens.
 
 export const requestTrainerOtpDto = z.object({ whatsappNumber: phoneSchema });
 export type RequestTrainerOtpDto = z.infer<typeof requestTrainerOtpDto>;
@@ -22,7 +21,7 @@ export interface TrainerOtpCooldownDetail {
 
 export const verifyTrainerOtpDto = z.object({
   whatsappNumber: phoneSchema,
-  otp: z.string().trim().regex(TRAINER_OTP_REGEX,`OTP must be ${TRAINER_OTP_LENGTH} digits`),
+  otp: otpSchema,
 });
 export type VerifyTrainerOtpDto = z.infer<typeof verifyTrainerOtpDto>;
 

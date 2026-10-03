@@ -1,10 +1,13 @@
 import { z } from "zod";
-import { ADMIN_OTP_PURPOSES } from "@trainerr/enums";
-import { phoneSchema } from "../common/phone.schema";
+import { emailSchema } from "../common/email.schema";
 
-export const requestOtpDto = z.object({
-  phone: phoneSchema,
-  // Admin purposes only - trainer_auth has its own endpoint.
-  purpose: z.enum(ADMIN_OTP_PURPOSES),
-});
+// Admin sign-in step 1: email a code to an admin. Always answers the same way
+// (no account enumeration). Trainer WhatsApp OTPs have their own endpoint.
+export const requestOtpDto = z.object({ email: emailSchema });
 export type RequestOtpDto = z.infer<typeof requestOtpDto>;
+
+// Identical for every email, admin or not.
+export interface AdminOtpRequested {
+  expiresInSeconds: number;
+  resendAvailableInSeconds: number;
+}

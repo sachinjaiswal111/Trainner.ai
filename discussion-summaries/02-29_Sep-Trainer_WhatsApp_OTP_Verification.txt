@@ -108,3 +108,19 @@ Remaining work / next onboarding phase:
   (verifyTrainerVerificationToken) and decide how trainer identity/session continues.
 - Optional hardening: IP rate limiting on /otp/request; serialise concurrent requests for the same
   number (two simultaneous requests can both send; only the newer code is valid).
+
+---
+Addendum 2026-10-03 - mentor PR review (details: 03-03_Oct-Mentor_Review_Admin_Email_OTP.txt)
+- OTPs are now stored in PLAINTEXT (auth_otps.code, was code_hash/HMAC). TEMPORARY V1 decision
+  for debugging - must be revisited (re-hashed) before production. OTP_HASH_SECRET and hashOtp removed.
+  Expiry, cooldown, attempt limit, atomic reservation and one-time consumption are unchanged.
+- auth_otps.phone renamed to recipient (admin email or WhatsApp number). TRAINER_OTP_LENGTH/REGEX
+  replaced by shared OTP_LENGTH/OTP_REGEX/otpSchema.
+- Verification token payload is now { whatsappNumber, user, isOnboarded, purpose }. After a
+  successful verify the existing trainer is looked up by trainers.whatsapp_number: user = its
+  user_id and isOnboarded = onboarding_status === completed; no trainer -> user null, isOnboarded
+  false. Nothing is created. verifyTrainerVerificationToken returns these claims.
+- Admin OTPs no longer go over WhatsApp (admin sign-in is email + OTP via @trainerr/email), so the
+  WATI template is used by trainer verification only.
+- The test files of this change (wati.test.ts, trainer-verification.test.ts) are kept locally but
+  excluded from the PR via platform/.gitignore (they must be untracked with git rm --cached).

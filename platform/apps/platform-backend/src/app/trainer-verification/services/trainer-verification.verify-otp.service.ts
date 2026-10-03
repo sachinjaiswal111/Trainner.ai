@@ -1,11 +1,10 @@
 import { safeEqual } from "@trainerr/crypto";
-import { authOtpsRepository } from "@trainerr/dal";
-import { OTP_PURPOSE } from "@trainerr/enums";
+import { authOtpsRepository, trainersRepository } from "@trainerr/dal";
+import { ONBOARDING_STATUS, OTP_PURPOSE } from "@trainerr/enums";
 import { BadRequestError, TooManyRequestsError } from "@trainerr/http";
 import { API_ERROR_CODE, type TrainerWhatsAppVerified, type VerifyTrainerOtpDto } from "@trainerr/types";
 import { env } from "../../../config/env.config";
 import { logger } from "../../../logger";
-import { hashOtp } from "../../auth/services/auth.request-otp.service";
 import { issueTrainerVerificationToken } from "./trainer-verification.token.service";
 
 const invalid = () => new BadRequestError("Invalid or expired code", API_ERROR_CODE.OTP_INVALID);
@@ -26,7 +25,8 @@ export async function verifyTrainerOtp({ whatsappNumber, otp }: VerifyTrainerOtp
   const attempts = await authOtpsRepository.reserveOtpAttempt(record.id, env.OTP_MAX_ATTEMPTS);
   if (attempts === undefined) throw tooMany();
 
-  if (!safeEqual(hashOtp(otp), record.codeHash)) {
+  // Plaintext codes (V1); the comparison is still constant-time.
+  if (!safeEqual(otp, record.code)) {
     logger.warn("verifyTrainerOtp: wrong code", { otpId: record.id, attempts });
     throw attempts >= env.OTP_MAX_ATTEMPTS ? tooMany() : invalid();
   }
@@ -34,10 +34,16 @@ export async function verifyTrainerOtp({ whatsappNumber, otp }: VerifyTrainerOtp
   // A concurrent request with the same code loses the race here (replay).
   if (!(await authOtpsRepository.consumeOtp(record.id))) throw invalid();
 
-  logger.info("verifyTrainerOtp: verified", { otpId: record.id });
+  // Only AFTER the number is proven: attach the existing trainer (if any).
+  // Nothing is created here - a missing trainer means user: null.
+  const trainer = await trainersRepository.findTrainerOnboardingByWhatsappNumber(whatsappNumber);
+  const user = trainer?.userId ?? null;
+  const isOnboarded = trainer?.onboardingStatus === ONBOARDING_STATUS.COMPLETED;
+
+  logger.info("verifyTrainerOtp: verified", { otpId: record.id, userId: user, isOnboarded });
   return {
     whatsappNumber,
-    verificationToken: issueTrainerVerificationToken(whatsappNumber),
+    verificationToken: issueTrainerVerificationToken({ whatsappNumber, user, isOnboarded }),
     expiresInSeconds: env.TRAINER_VERIFICATION_TOKEN_TTL_SECONDS,
   };
 }

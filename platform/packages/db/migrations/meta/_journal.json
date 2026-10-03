@@ -15,6 +15,13 @@
       "when": 1790704780797,
       "tag": "0001_add_trainer_auth_otp_purpose",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1791007245464,
+      "tag": "0002_admin_email_otp_plaintext_and_onboarding_progress",
+      "breakpoints": true
     }
   ]
 }

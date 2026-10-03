@@ -10,7 +10,7 @@ export interface AdminMe {
   role: AdminRole;
 }
 
-// Response of login / password-set / refresh. The refresh token travels ONLY
+// Response of login / refresh. The refresh token travels ONLY
 // as an httpOnly cookie, never in the body.
 export interface AuthSession {
   accessToken: string;

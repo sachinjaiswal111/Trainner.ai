@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { isAxiosError } from "axios";
 import { useNavigate } from "react-router-dom";
-import { API_ERROR_CODE, TRAINER_OTP_LENGTH, type TrainerOtpCooldownDetail } from "@trainerr/types";
+import { API_ERROR_CODE, OTP_LENGTH, type TrainerOtpCooldownDetail } from "@trainerr/types";
 import { Button, IconLoader, Input, Label, toast } from "@trainerr/ui";
 import { useRequestTrainerOtp } from "@/api/trainer-verification/request-trainer-otp.queries";
 import { useVerifyTrainerOtp } from "@/api/trainer-verification/verify-trainer-otp.queries";
@@ -118,7 +118,7 @@ export default function VerifyWhatsappPage() {
             id="otp"
             inputMode="numeric"
             autoComplete="one-time-code"
-            maxLength={TRAINER_OTP_LENGTH}
+            maxLength={OTP_LENGTH}
             {...otpForm.register("otp")}
           />
           <FieldError message={otpForm.formState.errors.otp?.message} />

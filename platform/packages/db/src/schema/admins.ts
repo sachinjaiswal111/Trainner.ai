@@ -27,8 +27,8 @@ export const admins = pgTable(
   "admins",
   {
     id: serial("id").primaryKey(),
-    // Auth addition (not in schema.js): an admin logs in as a users row
-    // (users.phone + users.password).
+    // Auth addition (not in schema.js): an admin's session belongs to a users
+    // row; sign-in is admins.email + an emailed OTP.
     userId: integer("user_id").notNull(),
     email: text("email").notNull(),
     name: text("name").notNull(),

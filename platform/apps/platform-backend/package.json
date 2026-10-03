@@ -16,6 +16,7 @@
   "dependencies": {
     "@trainerr/crypto": "workspace:*",
     "@trainerr/dal": "workspace:*",
+    "@trainerr/email": "workspace:*",
     "@trainerr/enums": "workspace:*",
     "@trainerr/http": "workspace:*",
     "@trainerr/logger": "workspace:*",
@@ -24,7 +25,6 @@
     "@trainerr/tracing": "workspace:*",
     "@trainerr/types": "workspace:*",
     "@trainerr/whatsapp": "workspace:*",
-    "bcryptjs": "^3.0.2",
     "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",

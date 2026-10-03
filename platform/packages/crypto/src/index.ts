@@ -1,4 +1,4 @@
-import { createHash, createHmac, createSign, createVerify, randomInt, timingSafeEqual } from "node:crypto";
+import { createHash, createSign, createVerify, randomInt, timingSafeEqual } from "node:crypto";
 
 export function signData(data: string, privateKeyPem: string): string {
   const signer = createSign("RSA-SHA256");
@@ -12,10 +12,6 @@ export function verifySignature(data: string, signature: string, publicKeyPem: s
   verifier.update(data);
   verifier.end();
   return verifier.verify(publicKeyPem, signature, "base64");
-}
-
-export function hmacSha256Hex(data: string, secret: string): string {
-  return createHmac("sha256", secret).update(data).digest("hex");
 }
 
 // Numeric one-time code. randomInt, never Math.random - this is a credential.

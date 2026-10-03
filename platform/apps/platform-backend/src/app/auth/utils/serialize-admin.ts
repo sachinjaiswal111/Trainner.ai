@@ -1,7 +1,7 @@
 import type { AdminAuthRecord } from "@trainerr/dal";
 import type { AdminMe } from "@trainerr/types";
 
-// Whitelists public fields - passwordHash / tokenVersion never leave the server.
+// Whitelists public fields - tokenVersion never leaves the server.
 export function serializeAdminMe(admin: AdminAuthRecord): AdminMe {
   return {
     userId: admin.userId,

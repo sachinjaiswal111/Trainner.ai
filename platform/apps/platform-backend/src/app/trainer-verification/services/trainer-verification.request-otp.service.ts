@@ -4,7 +4,7 @@ import { OTP_PURPOSE } from "@trainerr/enums";
 import { AppError, ServiceUnavailableError } from "@trainerr/http";
 import {
   API_ERROR_CODE,
-  TRAINER_OTP_LENGTH,
+  OTP_LENGTH,
   type RequestTrainerOtpDto,
   type TrainerOtpCooldownDetail,
   type TrainerOtpRequested,
@@ -12,7 +12,6 @@ import {
 import { env } from "../../../config/env.config";
 import { logger } from "../../../logger";
 import { whatsapp } from "../../../utils/whatsapp";
-import { hashOtp } from "../../auth/services/auth.request-otp.service";
 
 // Trainer onboarding step 1. Never looks up users/trainers, so the response
 // cannot reveal whether a number belongs to an account. Only the newest code
@@ -31,11 +30,11 @@ export async function requestTrainerOtp({ whatsappNumber }: RequestTrainerOtpDto
     }
   }
 
-  const code = generateNumericCode(TRAINER_OTP_LENGTH);
+  const code = generateNumericCode(OTP_LENGTH);
   const otp = await withTransaction(async (tx) => {
     await authOtpsRepository.consumeAllOtps(whatsappNumber, purpose, tx);
     return authOtpsRepository.insertOtp(
-      { phone: whatsappNumber, purpose, codeHash: hashOtp(code), expiresAt: new Date(Date.now() + env.OTP_TTL_SECONDS * 1000) },
+      { recipient: whatsappNumber, purpose, code, expiresAt: new Date(Date.now() + env.OTP_TTL_SECONDS * 1000) },
       tx,
     );
   });

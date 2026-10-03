@@ -1,77 +1,112 @@
-import { useForm, useWatch } from "react-hook-form";
+import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Link, useNavigate } from "react-router-dom";
-import { OTP_PURPOSE } from "@trainerr/enums";
-import { API_ERROR_CODE, type LoginDto } from "@trainerr/types";
+import { useNavigate } from "react-router-dom";
+import { API_ERROR_CODE, OTP_LENGTH } from "@trainerr/types";
 import { Button, IconLoader, Input, Label, toast } from "@trainerr/ui";
 import { useLogin } from "@/api/auth/login.queries";
+import { useRequestOtp } from "@/api/auth/request-otp.queries";
 import { homePathFor } from "@/routes/guards";
-import { ROUTE_PATHS } from "@/routes/route-paths";
 import { useAuthStore } from "@/stores/auth.store";
 import { getApiErrorCode, getApiErrorMessage } from "@/types/api.types";
-import { loginFormSchema, type LoginFormValues } from "../auth.schemas";
+import { adminEmailFormSchema, adminOtpFormSchema, type AdminEmailFormValues, type AdminOtpFormValues } from "../auth.schemas";
 import { AuthCard } from "../components/auth-card";
 import { FieldError } from "../components/field-error";
 
+// Admin sign-in: (1) email -> a code is emailed, (2) code -> session.
+// Admins have no password.
 export default function LoginPage() {
   const navigate = useNavigate();
-  const loginMutation = useLogin();
-  const form = useForm<LoginFormValues>({
-    resolver: zodResolver(loginFormSchema),
-    defaultValues: { phone: "", password: "" },
-  });
-  const { errors } = form.formState;
-  const phone = useWatch({ control: form.control, name: "phone" });
+  const [email, setEmail] = useState<string | null>(null);
+  const [resendInSeconds, setResendInSeconds] = useState(0);
 
-  const onSubmit = form.handleSubmit(async (values) => {
-    const payload: LoginDto = { phone: values.phone, password: values.password };
+  const requestOtpMutation = useRequestOtp();
+  const loginMutation = useLogin();
+
+  const emailForm = useForm<AdminEmailFormValues>({ resolver: zodResolver(adminEmailFormSchema), defaultValues: { email: "" } });
+  const otpForm = useForm<AdminOtpFormValues>({ resolver: zodResolver(adminOtpFormSchema), defaultValues: { otp: "" } });
+
+  // Resend countdown (the backend enforces the real cooldown).
+  useEffect(() => {
+    if (resendInSeconds <= 0) return;
+    const id = setTimeout(() => setResendInSeconds((s) => s - 1), 1000);
+    return () => clearTimeout(id);
+  }, [resendInSeconds]);
+
+  const sendCode = async (targetEmail: string) => {
+    if (requestOtpMutation.isPending) return;
     try {
-      const session = await loginMutation.mutateAsync(payload);
+      const res = await requestOtpMutation.mutateAsync({ email: targetEmail });
+      toast.success(res.message);
+      setResendInSeconds(res.data.resendAvailableInSeconds);
+      otpForm.reset();
+      setEmail(targetEmail);
+    } catch (e) {
+      toast.error(getApiErrorMessage(e, "Could not send the code"));
+    }
+  };
+
+  const onRequestOtp = emailForm.handleSubmit((values) => sendCode(values.email));
+
+  const onLogin = otpForm.handleSubmit(async (values) => {
+    if (!email || loginMutation.isPending) return;
+    try {
+      const session = await loginMutation.mutateAsync({ email, otp: values.otp });
       useAuthStore.getState().setSession(session);
       navigate(homePathFor(session.admin.role), { replace: true });
     } catch (e) {
-      if (getApiErrorCode(e) === API_ERROR_CODE.AUTH_PASSWORD_NOT_SET) {
-        toast.info("Verify your phone on WhatsApp to set a password");
-        navigate(ROUTE_PATHS.setPassword({ purpose: OTP_PURPOSE.PASSWORD_SET, phone: values.phone }));
-        return;
-      }
-      toast.error(getApiErrorMessage(e));
+      const code = getApiErrorCode(e);
+      if (code === API_ERROR_CODE.OTP_EXPIRED || code === API_ERROR_CODE.OTP_TOO_MANY_ATTEMPTS) otpForm.reset();
+      otpForm.setError("otp", { message: getApiErrorMessage(e, "Could not verify the code") });
     }
   });
 
-  return (
-    <AuthCard title="Sign in" description="Trainerr admin console">
-      <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="phone">Phone number</Label>
-          <Input id="phone" type="tel" placeholder="+919876543210" autoComplete="tel" {...form.register("phone")} />
-          <FieldError message={errors.phone?.message} />
-        </div>
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="password">Password</Label>
-            <Link
-              to={ROUTE_PATHS.setPassword({ purpose: OTP_PURPOSE.PASSWORD_RESET, phone: phone || undefined })}
-              className="text-sm text-muted-foreground underline-offset-4 hover:underline"
-            >
-              Forgot password?
-            </Link>
+  if (!email) {
+    return (
+      <AuthCard title="Sign in" description="Trainerr admin console - we'll email you a sign-in code.">
+        <form onSubmit={onRequestOtp} className="flex flex-col gap-4" noValidate>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="email">Email</Label>
+            <Input id="email" type="email" placeholder="you@company.com" autoComplete="email" {...emailForm.register("email")} />
+            <FieldError message={emailForm.formState.errors.email?.message} />
           </div>
-          <Input id="password" type="password" autoComplete="current-password" {...form.register("password")} />
-          <FieldError message={errors.password?.message} />
+          <Button type="submit" disabled={requestOtpMutation.isPending}>
+            {requestOtpMutation.isPending && <IconLoader className="animate-spin" />} Send code
+          </Button>
+        </form>
+      </AuthCard>
+    );
+  }
+
+  return (
+    <AuthCard title="Enter the code" description={`If ${email} belongs to an admin, a code has been sent to it.`}>
+      <form onSubmit={onLogin} className="flex flex-col gap-4" noValidate>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="otp">Code</Label>
+          <Input id="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={OTP_LENGTH} {...otpForm.register("otp")} />
+          <FieldError message={otpForm.formState.errors.otp?.message} />
         </div>
         <Button type="submit" disabled={loginMutation.isPending}>
           {loginMutation.isPending && <IconLoader className="animate-spin" />} Sign in
         </Button>
-        <p className="text-center text-sm text-muted-foreground">
-          First time here?{" "}
-          <Link
-            to={ROUTE_PATHS.setPassword({ purpose: OTP_PURPOSE.PASSWORD_SET, phone: phone || undefined })}
-            className="text-foreground underline-offset-4 hover:underline"
+        <div className="flex justify-between text-sm">
+          <button
+            type="button"
+            className="text-muted-foreground underline-offset-4 hover:underline disabled:opacity-50"
+            onClick={() => setEmail(null)}
+            disabled={loginMutation.isPending}
           >
-            Set your password
-          </Link>
-        </p>
+            Change email
+          </button>
+          <button
+            type="button"
+            className="text-muted-foreground underline-offset-4 hover:underline disabled:opacity-50"
+            onClick={() => sendCode(email)}
+            disabled={requestOtpMutation.isPending || loginMutation.isPending || resendInSeconds > 0}
+          >
+            {resendInSeconds > 0 ? `Resend code in ${resendInSeconds}s` : "Resend code"}
+          </button>
+        </div>
       </form>
     </AuthCard>
   );

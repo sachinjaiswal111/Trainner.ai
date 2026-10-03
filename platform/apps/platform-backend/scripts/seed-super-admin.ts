@@ -2,15 +2,15 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import { adminsRepository, closeDal, initDal, usersRepository, withTransaction } from "@trainerr/dal";
 import { ADMIN_ROLE } from "@trainerr/permissions";
-import { phoneSchema } from "@trainerr/types";
+import { emailSchema, phoneSchema } from "@trainerr/types";
 import { env } from "../src/config/env.config";
 
 // Creates the first SUPER_ADMIN: a users row (the login identity) + an admins
-// row. No password - the admin sets one via the WhatsApp OTP flow.
-//   pnpm --filter @trainerr/platform-backend seed:super-admin --phone +919876543210 --email a@b.com --name "Jane Doe"
+// row. No password - admins sign in with an OTP emailed to admins.email.
+//   pnpm --filter @trainerr/platform-backend seed:super-admin --email a@b.com --name "Jane Doe" [--phone +919876543210]
 const argsSchema = z.object({
-  phone: phoneSchema,
-  email: z.string().trim().toLowerCase().email(),
+  phone: phoneSchema.optional(),
+  email: emailSchema,
   name: z.string().trim().min(1),
 });
 
@@ -28,7 +28,7 @@ async function main(): Promise<void> {
       const user = await usersRepository.insertUser({ phone: args.phone, email: args.email }, tx);
       return adminsRepository.insertAdmin({ userId: user.id, email: args.email, name: args.name, roleId }, tx);
     });
-    console.log(`Created SUPER_ADMIN (admin id ${admin.id}). Set a password via POST /api/v1/auth/otp/request (purpose: password_set).`);
+    console.log(`Created SUPER_ADMIN (admin id ${admin.id}). Sign in with an emailed code: POST /api/v1/auth/otp/request { email }.`);
   } finally {
     await closeDal();
   }

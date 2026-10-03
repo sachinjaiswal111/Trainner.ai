@@ -17,11 +17,6 @@ export const router = createBrowserRouter([
         lazy: () => import("@/app/auth/pages/login.page").then((m) => ({ Component: m.default })),
       },
       {
-        path: ROUTE_PATHS.SET_PASSWORD,
-        loader: redirectIfAuthenticated,
-        lazy: () => import("@/app/auth/pages/set-password.page").then((m) => ({ Component: m.default })),
-      },
-      {
         // Every admin role; narrow per route with requireRole(...) as features land.
         loader: requireRole(...ADMIN_ROLES),
         element: <AppShell />,
