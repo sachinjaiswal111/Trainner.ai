@@ -70,6 +70,10 @@ const schema = {
         whatsapp_number: "text (unique, nullable) — E.164",
         whatsapp_same_as_phone: "boolean",
         onboarding_path: "enum('sales_led','self_serve') (not null)",
+        onboarding_status:
+            "enum('not_started','in_progress','completed') (not null, default 'not_started')",
+        current_onboarding_step:
+            "smallint (not null, default 1, CHECK 1 to 7) — single source of truth for progress; last completed step is derived: not_started → 0, in_progress → current_onboarding_step - 1, completed → 7",
         application_status:
             "enum('not_required','submitted','in_review','approved','rejected') (not null)",
         is_claimed: "boolean (not null)",
@@ -84,7 +88,7 @@ const schema = {
         created_at: "timestamptz (not null, default now)",
         updated_at: "timestamptz (not null, default now)",
         last_active_at: "timestamptz (nullable)",
-    },
+},
 
     enum_languages: {
         id: "serial (PK)",

@@ -1,0 +1,57 @@
+Discussion Summary - 2026-10-03
+Topic: Mentor PR review - plaintext OTPs, admin email + OTP (SES), trainer token claims,
+onboarding progress single source of truth, local-only tests
+
+Decisions (confirmed by the user):
+- OTPs stored in PLAINTEXT (temporary V1, revisit before production), consistently for admin + trainer.
+- Admin sign-in = email + OTP delivered by a new @trainerr/email package (console + AWS SES drivers).
+  Admin phone + password login and set-password removed.
+- Generic user login (password | email OTP) DEFERRED until user/trainer accounts exist. Nothing built.
+- Trainer verification token gets user + isOnboarded from an existing trainer looked up by
+  WhatsApp number; null/false when none. No records created.
+- Onboarding: keep only current_onboarding_step (+ onboarding_status); last_completed_step removed,
+  derived via getLastCompletedOnboardingStep.
+- New/changed test files kept locally, excluded from the PR via platform/.gitignore.
+
+Implemented:
+- enums: OTP_PURPOSE = { admin_login, trainer_auth } (password_set/password_reset and
+  ADMIN_OTP_PURPOSES removed); ONBOARDING_STATUS.
+- types: emailSchema, OTP_LENGTH/OTP_REGEX/otpSchema (replace TRAINER_OTP_*); requestOtpDto { email },
+  AdminOtpRequested, loginDto { email, otp }; setPasswordDto removed; error codes
+  AUTH_INVALID_CREDENTIALS/AUTH_PASSWORD_NOT_SET removed, EMAIL_DELIVERY_FAILED added;
+  ONBOARDING_FIRST_STEP/ONBOARDING_STEP_COUNT + getLastCompletedOnboardingStep.
+- crypto: hmacSha256Hex removed (safeEqual kept for constant-time plaintext compare).
+- db: auth_otps phone->recipient, code_hash->code; trainers.onboarding_status (default not_started),
+  current_onboarding_step (smallint default 1, chk_trainers_current_onboarding_step 1-7).
+  Migration 0002_admin_email_otp_plaintext_and_onboarding_progress (hand-written renames + generated
+  snapshot; deletes outstanding auth_otps rows). drizzle-kit generate = no changes, check = OK.
+  schema.js: last_completed_step removed, onboarding columns annotated.
+- dal: findAdminAuthByEmail (replaces ByPhone, passwordHash dropped); auth-otps repo uses recipient,
+  incrementOtpAttempts removed; users.setPasswordAndRevokeSessions removed; new trainersRepository
+  .findTrainerOnboardingByWhatsappNumber.
+- email (new): EmailSender.send, EmailDeliveryError, console driver (NOT SENT, refused in
+  production), SES driver (@aws-sdk/client-sesv2, SendEmail, 10s timeout, error name only,
+  MessageId required, optional explicit credentials else default chain).
+- platform-backend: /auth/otp/request { email } + /auth/login { email, otp } (reserve attempt ->
+  compare -> conditional consume); /auth/password/set, password/bcrypt services removed, bcryptjs
+  dependency removed; utils/email.ts singleton; env EMAIL_DRIVER, EMAIL_FROM_ADDRESS,
+  EMAIL_FROM_NAME, SES_REGION, SES_CONFIGURATION_SET, SES_ACCESS_KEY_ID/SES_SECRET_ACCESS_KEY;
+  OTP_HASH_SECRET removed; trainer services plaintext + token claims; seed-super-admin --phone optional.
+- frontend: /login is a two-step email -> code page with resend countdown; /set-password page,
+  route and API removed; trainer page/schemas use OTP_LENGTH/OTP_REGEX.
+- docs: architecture skill, addendum in 02-29_Sep note.
+
+Local-only tests (platform/.gitignore; backups of the originals in the session scratchpad):
+- packages/whatsapp/src/wati.test.ts, apps/platform-backend/.../trainer-verification.test.ts
+  (still TRACKED - user must run git rm --cached on both),
+- new: packages/email/src/ses.test.ts, apps/platform-backend/src/app/auth/services/auth.admin-otp.test.ts.
+
+Checks: workspace typecheck, lint, full build all pass; tests 44/44 (whatsapp 8, email 7, PB 29).
+Not done: migration not applied (Docker/Postgres not running); SES never called for real;
+no browser run of the new login page.
+
+Open / for mentor:
+- SES production setup (verified identity, sandbox exit, IAM ses:SendEmail).
+- Admin email delivery failure returns 503 only for real admins (minor enumeration trade-off).
+- Who consumes the trainer verification token and creates users/trainers rows (step 2).
+- Re-hash OTPs before production.

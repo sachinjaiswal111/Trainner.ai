@@ -8,6 +8,7 @@ import { env } from "./config/env.config";
 import { logger } from "./logger";
 import { notFoundMiddleware } from "./middlewares/not-found.middleware";
 import { authRouter } from "./app/auth/auth.routes";
+import { trainerVerificationRouter } from "./app/trainer-verification/trainer-verification.routes";
 
 export function createApp(): Express {
   const app = express();
@@ -26,6 +27,7 @@ export function createApp(): Express {
   }));
 
   app.use("/api/v1/auth", authRouter); // unauthenticated (except /me)
+  app.use("/api/v1/trainer-verification", trainerVerificationRouter); // unauthenticated, trainer-only
   // register more module routers here
 
   app.use(notFoundMiddleware);

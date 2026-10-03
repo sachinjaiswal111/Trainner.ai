@@ -25,27 +25,6 @@ export async function insertUser(values: NewUsersRow, db: DbClient = getDb()): P
   }, ATTRS);
 }
 
-// Sets the password hash, marks the phone verified (the OTP proved possession)
-// and bumps token_version so every previously issued refresh token dies.
-export async function setPasswordAndRevokeSessions(
-  id: number,
-  passwordHash: string,
-  db: DbClient = getDb(),
-): Promise<UsersRow | undefined> {
-  return withSpan("db.users.setPasswordAndRevokeSessions", async () => {
-    const [row] = await db
-      .update(users)
-      .set({
-        password: passwordHash,
-        phoneVerifiedAt: sql`coalesce(${users.phoneVerifiedAt}, now())`,
-        tokenVersion: sql`${users.tokenVersion} + 1`,
-      })
-      .where(eq(users.id, id))
-      .returning();
-    return row;
-  }, ATTRS);
-}
-
 export async function incrementTokenVersion(id: number, db: DbClient = getDb()): Promise<void> {
   return withSpan("db.users.incrementTokenVersion", async () => {
     await db.update(users).set({ tokenVersion: sql`${users.tokenVersion} + 1` }).where(eq(users.id, id));

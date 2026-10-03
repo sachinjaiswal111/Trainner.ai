@@ -10,7 +10,7 @@ declare module "axios" {
 
 // A 401 on these means "wrong input", not "session expired" - let the form
 // see the real error.
-const NO_REFRESH_URLS = ["/auth/login", "/auth/password/set", "/auth/otp/request"];
+const NO_REFRESH_URLS = ["/auth/login", "/auth/otp/request"];
 
 let refreshPromise: Promise<string> | null = null;
 

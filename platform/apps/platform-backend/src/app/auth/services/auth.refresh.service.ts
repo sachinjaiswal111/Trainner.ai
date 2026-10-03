@@ -6,7 +6,7 @@ import { buildSession, type IssuedSession } from "./auth.session.service";
 import { verifyRefreshToken } from "./auth.tokens.service";
 
 // Rotates both tokens. Rejects a refresh token whose tokenVersion is stale
-// (password was set/reset since it was issued).
+// (users.token_version was bumped since it was issued).
 export async function refreshSession(refreshToken: string | undefined): Promise<IssuedSession> {
   const invalid = () => new UnauthorizedError("Session expired - please log in again", API_ERROR_CODE.AUTH_REFRESH_INVALID);
   if (!refreshToken) throw invalid();

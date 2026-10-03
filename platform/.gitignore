@@ -8,3 +8,13 @@ cdk.out/
 .DS_Store
 coverage/
 production-env
+
+# Local-only tests (kept out of the PR per mentor review). Already-tracked ones
+# must also be untracked once: git rm --cached <path>
+packages/whatsapp/src/wati.test.ts
+packages/email/src/ses.test.ts
+apps/platform-backend/src/app/trainer-verification/services/trainer-verification.test.ts
+apps/platform-backend/src/app/auth/services/auth.admin-otp.test.ts
+
+# Local development-only scripts
+apps/platform-backend/scripts/seed-super-admin.ts

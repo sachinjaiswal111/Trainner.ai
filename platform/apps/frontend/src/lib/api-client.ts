@@ -5,7 +5,7 @@ import { useAuthStore } from "@/stores/auth.store";
 import { handleUnauthorized } from "@/lib/auth-refresh";
 import { isForbiddenError } from "@/types/api.types";
 
-// withCredentials: login / password-set responses SET the refresh cookie.
+// withCredentials: login / refresh responses SET the refresh cookie.
 export const apiClient = axios.create({ baseURL: env.VITE_API_BASE_URL, withCredentials: true });
 
 apiClient.interceptors.request.use((config) => {

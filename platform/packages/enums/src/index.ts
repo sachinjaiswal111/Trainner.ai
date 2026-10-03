@@ -32,6 +32,13 @@ export const ONBOARDING_PATH = {
 } as const;
 export type OnboardingPath = ValuesOf<typeof ONBOARDING_PATH>;
 
+export const ONBOARDING_STATUS = {
+  NOT_STARTED: "not_started",
+  IN_PROGRESS: "in_progress",
+  COMPLETED: "completed",
+} as const;
+export type OnboardingStatus = ValuesOf<typeof ONBOARDING_STATUS>;
+
 export const APPLICATION_STATUS = {
   NOT_REQUIRED: "not_required",
   SUBMITTED: "submitted",
@@ -78,9 +85,13 @@ export const DELIVERY_MODE = {
 } as const;
 export type DeliveryMode = ValuesOf<typeof DELIVERY_MODE>;
 
-// auth_otps.purpose (auth-only addition, not in schema.js).
+// auth_otps.purpose (auth-only addition, not in schema.js). Each purpose is
+// its own flow: an OTP issued for one is never accepted by the other.
 export const OTP_PURPOSE = {
-  PASSWORD_SET: "password_set",
-  PASSWORD_RESET: "password_reset",
+  // Admin console sign-in: code emailed to admins.email (/auth endpoints only).
+  ADMIN_LOGIN: "admin_login",
+  // Trainer onboarding step 1: proves possession of a WhatsApp number.
+  // Independent of admin auth - never accepted by /auth endpoints.
+  TRAINER_AUTH: "trainer_auth",
 } as const;
 export type OtpPurpose = ValuesOf<typeof OTP_PURPOSE>;

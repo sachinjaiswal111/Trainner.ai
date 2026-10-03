@@ -8,7 +8,7 @@ import type { AdminsRow, NewAdminsRow } from "../rows";
 const ATTRS = { "db.system": "postgresql", "db.sql.table": "admins" } as const;
 
 // An admin joined with the users row it logs in as and its role name.
-// Contains the password hash and token version - never serialize directly.
+// Contains the token version - never serialize directly.
 export interface AdminAuthRecord {
   adminId: number;
   userId: number;
@@ -16,7 +16,6 @@ export interface AdminAuthRecord {
   email: string;
   phone: string | null;
   role: AdminRole;
-  passwordHash: string | null;
   tokenVersion: number;
 }
 
@@ -27,18 +26,18 @@ const authRecordColumns = {
   email: admins.email,
   phone: users.phone,
   role: adminRoles.name,
-  passwordHash: users.password,
   tokenVersion: users.tokenVersion,
 };
 
-export async function findAdminAuthByPhone(phone: string, db: DbClient = getDb()): Promise<AdminAuthRecord | undefined> {
-  return withSpan("db.admins.findAdminAuthByPhone", async () => {
+// `email` must already be lowercased (emailSchema) - admins.email is stored lowercased.
+export async function findAdminAuthByEmail(email: string, db: DbClient = getDb()): Promise<AdminAuthRecord | undefined> {
+  return withSpan("db.admins.findAdminAuthByEmail", async () => {
     const [row] = await db
       .select(authRecordColumns)
       .from(admins)
       .innerJoin(users, eq(users.id, admins.userId))
       .innerJoin(adminRoles, eq(adminRoles.id, admins.roleId))
-      .where(eq(users.phone, phone))
+      .where(eq(admins.email, email))
       .limit(1);
     return row;
   }, ATTRS);

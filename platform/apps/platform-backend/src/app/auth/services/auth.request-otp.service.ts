@@ -1,49 +1,60 @@
-import { generateNumericCode, hmacSha256Hex } from "@trainerr/crypto";
+import { generateNumericCode } from "@trainerr/crypto";
 import { adminsRepository, authOtpsRepository, withTransaction } from "@trainerr/dal";
 import { OTP_PURPOSE } from "@trainerr/enums";
-import type { RequestOtpDto } from "@trainerr/types";
+import { ServiceUnavailableError } from "@trainerr/http";
+import { API_ERROR_CODE, OTP_LENGTH, type AdminOtpRequested, type RequestOtpDto } from "@trainerr/types";
 import { env } from "../../../config/env.config";
 import { logger } from "../../../logger";
-import { whatsapp } from "../../../utils/whatsapp";
+import { email as emailSender } from "../../../utils/email";
+import { buildAdminOtpEmail } from "../utils/admin-otp-email";
 
-export function hashOtp(code: string): string {
-  return hmacSha256Hex(code, env.OTP_HASH_SECRET);
-}
+// Admin sign-in step 1. Resolves identically for unknown emails and within the
+// resend cooldown, so the response never reveals whether an email belongs to
+// an admin. The one exception is a failed delivery to a real admin (503): the
+// code is voided and the failure reported - an OTP is never reported as sent.
+export async function requestOtp({ email }: RequestOtpDto): Promise<AdminOtpRequested> {
+  const purpose = OTP_PURPOSE.ADMIN_LOGIN;
+  const response: AdminOtpRequested = {
+    expiresInSeconds: env.OTP_TTL_SECONDS,
+    resendAvailableInSeconds: env.OTP_RESEND_COOLDOWN_SECONDS,
+  };
+  logger.info("requestOtp: start");
 
-// Always resolves the same way whatever happens, so the response never reveals
-// whether a phone belongs to an admin (no account enumeration). An OTP is sent
-// only when it is actually usable:
-//  - password_set   → the admin has no password yet (first login)
-//  - password_reset → the admin already has a password
-export async function requestOtp({ phone, purpose }: RequestOtpDto): Promise<void> {
-  logger.info("requestOtp: start", { purpose });
-
-  const admin = await adminsRepository.findAdminAuthByPhone(phone);
+  const admin = await adminsRepository.findAdminAuthByEmail(email);
   if (!admin) {
-    logger.info("requestOtp: no admin for phone, skipping");
-    return;
-  }
-  const hasPassword = admin.passwordHash !== null;
-  if ((purpose === OTP_PURPOSE.PASSWORD_SET && hasPassword) || (purpose === OTP_PURPOSE.PASSWORD_RESET && !hasPassword)) {
-    logger.info("requestOtp: purpose does not match account state, skipping", { adminId: admin.adminId, purpose });
-    return;
+    logger.info("requestOtp: no admin for email, skipping");
+    return response;
   }
 
-  const latest = await authOtpsRepository.findLatestUnconsumedOtp(phone, purpose);
+  const latest = await authOtpsRepository.findLatestUnconsumedOtp(email, purpose);
   if (latest && Date.now() - latest.createdAt.getTime() < env.OTP_RESEND_COOLDOWN_SECONDS * 1000) {
     logger.info("requestOtp: within resend cooldown, skipping", { adminId: admin.adminId });
-    return;
+    return response;
   }
 
-  const code = generateNumericCode(6);
+  const code = generateNumericCode(OTP_LENGTH);
   // Only the newest code is ever valid.
-  await withTransaction(async (tx) => {
-    await authOtpsRepository.consumeAllOtps(phone, purpose, tx);
-    await authOtpsRepository.insertOtp(
-      { phone, purpose, codeHash: hashOtp(code), expiresAt: new Date(Date.now() + env.OTP_TTL_SECONDS * 1000) },
+  const otp = await withTransaction(async (tx) => {
+    await authOtpsRepository.consumeAllOtps(email, purpose, tx);
+    return authOtpsRepository.insertOtp(
+      { recipient: email, purpose, code, expiresAt: new Date(Date.now() + env.OTP_TTL_SECONDS * 1000) },
       tx,
     );
   });
-  await whatsapp.sendOtp(phone, code, purpose);
-  logger.info("requestOtp: sent", { adminId: admin.adminId, purpose });
+
+  try {
+    await emailSender.send(buildAdminOtpEmail(email, code, env.OTP_TTL_SECONDS));
+  } catch (err) {
+    // Void the undelivered code: it can't be guessed and the cooldown doesn't block a retry.
+    await authOtpsRepository.consumeOtp(otp.id);
+    logger.error("requestOtp: email delivery failed", {
+      adminId: admin.adminId,
+      otpId: otp.id,
+      reason: err instanceof Error ? err.message : String(err),
+    });
+    throw new ServiceUnavailableError("We could not email the sign-in code. Please try again.", API_ERROR_CODE.EMAIL_DELIVERY_FAILED);
+  }
+
+  logger.info("requestOtp: sent", { adminId: admin.adminId, otpId: otp.id });
+  return response;
 }
