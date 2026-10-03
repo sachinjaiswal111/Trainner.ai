@@ -15,3 +15,6 @@ packages/whatsapp/src/wati.test.ts
 packages/email/src/ses.test.ts
 apps/platform-backend/src/app/trainer-verification/services/trainer-verification.test.ts
 apps/platform-backend/src/app/auth/services/auth.admin-otp.test.ts
+
+# Local development-only scripts
+apps/platform-backend/scripts/seed-super-admin.ts
