@@ -2,7 +2,7 @@ import { safeEqual } from "@trainerr/crypto";
 import { adminsRepository, authOtpsRepository } from "@trainerr/dal";
 import { OTP_PURPOSE } from "@trainerr/enums";
 import { BadRequestError, TooManyRequestsError } from "@trainerr/http";
-import { API_ERROR_CODE, type LoginDto } from "@trainerr/types";
+import { API_ERROR_CODE, type AdminLoginDto } from "@trainerr/types";
 import { env } from "../../../config/env.config";
 import { logger } from "../../../logger";
 import { buildSession, type IssuedSession } from "./auth.session.service";
@@ -15,7 +15,7 @@ const tooMany = () => new TooManyRequestsError("Too many attempts - request a ne
 // email fails exactly like a wrong code (no enumeration). Every step is one
 // atomic statement: concurrent guesses can't exceed the attempt limit
 // (reserveOtpAttempt) and a code can't be used twice (consumeOtp).
-export async function login({ email, otp }: LoginDto): Promise<IssuedSession> {
+export async function login({ email, otp }: AdminLoginDto): Promise<IssuedSession> {
   logger.info("login: start");
 
   const record = await authOtpsRepository.findLatestUnconsumedOtp(email, OTP_PURPOSE.ADMIN_LOGIN);

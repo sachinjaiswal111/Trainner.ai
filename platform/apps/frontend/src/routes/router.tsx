@@ -23,10 +23,10 @@ export const router = createBrowserRouter([
           })),
       },
       {
-        path: ROUTE_PATHS.LOGIN,
+        path: ROUTE_PATHS.ADMIN_LOGIN,
         loader: redirectIfAuthenticated,
         lazy: () =>
-          import("@/app/auth/pages/LoginPage").then((m) => ({
+          import("@/app/auth/pages/AdminLoginPage").then((m) => ({
             Component: m.default,
           })),
       },

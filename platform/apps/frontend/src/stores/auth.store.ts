@@ -10,7 +10,7 @@ interface AuthState {
   status: AuthStatus;
   accessToken: string | null;
   user: AccessTokenPayload | null;
-  admin: AdminMe | null;
+  admin: SUPER_ADMIN | null;
   setSession: (session: AuthSession) => void;
   clearSession: () => void;
 }

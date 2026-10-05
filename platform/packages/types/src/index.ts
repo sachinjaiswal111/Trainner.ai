@@ -6,7 +6,7 @@ export * from "./common/paginated-response";
 export * from "./common/api-response";
 export * from "./errors/api-error-code";
 export * from "./auth/access-token-payload";
-export * from "./auth/login.dto";
+export * from "./auth/admin.login.dto";
 export * from "./auth/request-otp.dto";
 export * from "./auth/auth-session";
 export * from "./trainer-verification/trainer-otp.dto";

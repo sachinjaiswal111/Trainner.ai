@@ -1,5 +1,6 @@
 import { Button } from "@trainerr/ui";
-
+import { useNavigate } from "react-router-dom";
+import { ROUTE_PATHS } from "../../../routes/route-paths";
 // Landing-page navbar. Static UI only: links point at in-page anchors for
 // sections that don't exist yet, and Login has no behavior wired up.
 const NAV_LINKS = [
@@ -8,6 +9,7 @@ const NAV_LINKS = [
 ];
 
 export function Navbar() {
+   const navigate = useNavigate();
   return (
     <header className="border-b border-zinc-200/70 bg-[#F9F9FB]">
       <nav
@@ -44,6 +46,7 @@ export function Navbar() {
           type="button"
           variant="outline"
           className="h-10 justify-self-end rounded-xl border-zinc-200 bg-white px-6 text-base font-normal text-zinc-900 shadow-sm hover:bg-zinc-50 sm:h-11 sm:px-9"
+          onClick={()=>{navigate(ROUTE_PATHS.ADMIN_LOGIN)}}
         >
           Login
         </Button>
