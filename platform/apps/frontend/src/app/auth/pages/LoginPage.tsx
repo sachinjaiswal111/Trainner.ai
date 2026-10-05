@@ -65,6 +65,7 @@ export default function LoginPage() {
     return (
       <AuthCard title="Sign in" description="Trainerr admin console - we'll email you a sign-in code.">
         <form onSubmit={onRequestOtp} className="flex flex-col gap-4" noValidate>
+          
           <div className="flex flex-col gap-2">
             <Label htmlFor="email">Email</Label>
             <Input id="email" type="email" placeholder="you@company.com" autoComplete="email" {...emailForm.register("email")} />

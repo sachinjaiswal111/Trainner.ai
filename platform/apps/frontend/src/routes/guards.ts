@@ -24,7 +24,7 @@ export function requireRole(...roles: AdminRole[]): LoaderFunction {
   return () => {
     const { status, user } = useAuthStore.getState();
     if (status !== "authenticated" || !user) throw redirect(ROUTE_PATHS.LOGIN);
-    if (!roles.includes(user.role)) throw redirect(ROUTE_PATHS.UNAUTHORIZED);
+    if (!roles.includes(user.role)) throw redirect(ROUTE_PATHS.ROOT);
     return null;
   };
 }
