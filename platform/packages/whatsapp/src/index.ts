@@ -8,6 +8,7 @@ export interface WhatsAppSender {
   // Resolves only when the provider ACCEPTED the message; otherwise throws
   // WhatsAppDeliveryError. Never report an OTP as sent after a throw.
   sendOtp(phone: string, code: string, purpose: OtpPurpose): Promise<void>;
+
 }
 
 export const WHATSAPP_DRIVER = {

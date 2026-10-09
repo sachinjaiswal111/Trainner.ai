@@ -9,3 +9,14 @@ export const ADMIN_ROLE = {
 export type AdminRole = (typeof ADMIN_ROLE)[keyof typeof ADMIN_ROLE];
 
 export const ADMIN_ROLES = Object.values(ADMIN_ROLE) as [AdminRole, ...AdminRole[]];
+
+// Every signed-in account's role, as returned by GET /auth/me: one of the admin
+// roles, or a marketplace user (trainer / buyer).
+export const USER_ROLE = {
+  ...ADMIN_ROLE,
+  TRAINER: "TRAINER",
+  BUYER: "BUYER",
+} as const;
+export type UserRole = (typeof USER_ROLE)[keyof typeof USER_ROLE];
+
+export const isAdminRole = (role: UserRole): role is AdminRole => (ADMIN_ROLES as readonly string[]).includes(role);

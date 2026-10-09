@@ -1,0 +1,20 @@
+Cookie session: /auth/me only, no FE token (09 Oct)
+
+Request
+- Drop /auth/refresh and FE token storage. Backend owns the session as an httpOnly cookie;
+  FE just calls GET /auth/me -> role/step, or signed out -> redirect. Implement FE side.
+
+Done
+- Removed: stores/auth.store.ts, lib/auth-refresh.ts, api/auth/refresh.api.ts,
+  UserSession/RefreshedSession types. Sign-in responses are now `Me`.
+- meQuery returns Me | null (401 -> null); guards and useMe read only it.
+- main.tsx: one /auth/me fetch before the router loads.
+- apiClient: withCredentials only; lib/session-expired.ts: 401 (except login/otp/me) ->
+  endSession + redirect (admin -> /admin-login, else /).
+- Dummy: session-cookie stand-in in localStorage (dummy-db.ts).
+- need.api.ts: refresh removed, auth = session-cookie, /auth/me must 401 when signed out.
+- Real login.api path kept as /auth/admin-login (matches backend route).
+
+Backend TODO (in need.api.ts)
+- Set/clear httpOnly cookie on admin-login, trainer OTP verify, logout; /auth/me for all roles
+  with onboardingStep; SameSite + CORS credentials decided per deploy domains.

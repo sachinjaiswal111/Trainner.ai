@@ -1,7 +1,10 @@
 import { Button, IconArrowRight, IconSearch, IconSparkles } from "@trainerr/ui";
+import { useNavigate } from "react-router-dom";
+import { ROUTE_PATHS } from "../../../routes/route-paths";
 
 // Landing-page hero. Static UI only: the CTAs have no behavior wired up yet.
 export function HeroSection() {
+  const navigate = useNavigate();
   return (
     <section className="relative overflow-hidden bg-[#F9F9FB]">
       {/* Soft lavender glow behind the top of the section. */}
@@ -37,6 +40,7 @@ export function HeroSection() {
           <Button
             type="button"
             className="h-[52px] gap-3 rounded-[10px] bg-[#5B3FE8] px-[30px] text-[17px] font-medium text-white shadow-[0_6px_16px_-6px_rgba(91,63,232,0.45)] hover:bg-[#4F34D9] has-[>svg]:px-[30px] sm:h-[60px]"
+            onClick={()=>navigate(ROUTE_PATHS.TRAINER_ONBOARDING)}
           >
             Register as a trainer
             <IconArrowRight aria-hidden="true" className="size-[18px]" />

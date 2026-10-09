@@ -147,9 +147,28 @@ records are created, nothing is persisted beyond `auth_otps`.
   signature, expired, wrong purpose, malformed claims). NOT yet consumed by any endpoint - the next
   onboarding step must call it and handle `user: null` (= create the users + trainers rows with
   `whatsapp_number` = the verified number). The claims are not in the HTTP response.
-- FE: `/trainer/verify-whatsapp` (two-step page) → `/trainer/onboarding` (PLACEHOLDER, guarded by
-  `requireTrainerWhatsAppVerified`). Token lives only in `stores/trainer-verification.store.ts`
-  (memory; a reload drops it and the guard sends the user back to verify).
+- FE: `/trainer/onboarding` = layout `app/trainer-onboarding/Onboarding.tsx` (sticky `OnboardingHeader`
+  + `OnboardingProgress` stepper, 7 steps; compact bar below md) with one child route per BUILT step:
+  `/verify-whatsapp` (1) → `/resume-upload` (2) → `/review` (3, DummyPage). Steps live in `onboarding-steps.ts`
+  (`step` = trainers.current_onboarding_step; `path` undefined = not built yet). The index route and
+  async `requireOnboardingStep(n)` guard read the draft's `currentOnboardingStep` via the query cache.
+  Step pages compose `components/` (PageTitle, OnboardingCard, FormField, StepFooter, OtpInput) with
+  the brand tokens in globals.css (`brand`, `ink`, `surface*`, `outline`, `shadow-premium`).
+  `/trainer/verify-whatsapp` redirects to `/trainer/onboarding`. OTP uses the REAL trainer-verification
+  API; the verification token lives only in `stores/trainer-verification.store.ts` (memory).
+- Onboarding data API = one GET (load) + one PUT (save, UPSERT - backend decides create vs update)
+  per step: `/trainer-onboarding/steps/<verify|resume|...>`, each with its own react-query key
+  (`api/trainer-onboarding/onboarding-step.keys.ts`) and `*.queries.ts`. Each page prefills from its
+  own GET, so going back shows what was given. Saving moves the step forward, never back, then
+  reloads `/auth/me`. Contracts in `@trainerr/types` (`verify-step.dto.ts`, `resume-step.dto.ts`).
+  Data model (user decision, 09 Oct): step 1 creates the USERS row; the FIRST step-2 save creates the
+  TRAINERS row (trainers.user_id). `/auth/me` onboardingStep: trainers row -> its step, else email
+  saved ? 2 : 1.
+- Step 2 (`pages/ResumeUpload.tsx`): file (uploaded on select via `POST /trainer-onboarding/resume-upload`,
+  multipart) and/or pasted text (>= 40 chars) and/or LinkedIn link; "Build my profile" or "Skip"
+  (only while nothing is saved) -> PUT -> step 3 = `/trainer/onboarding/review`, which renders the
+  DummyPage until step 3 is designed.
+- All of it is served by `src/dummyapi/` (see the frontend section); `need.api.ts` lists the endpoints.
 - WATI driver: `POST {WATI_API_ENDPOINT}/api/v2/sendTemplateMessage?whatsappNumber=<E.164 without +>`,
   `Authorization: Bearer WATI_ACCESS_TOKEN`, body `{ template_name, broadcast_name, parameters:[{ name, value: code }] }`;
   failure = non-2xx, `result !== true`, `isValidWhatsAppNumber === false`, receiver errors, or network/timeout (10s).
@@ -195,9 +214,31 @@ batchSize 1, reportBatchItemFailures). Shared core `consumer/process-message.ts`
 ## frontend
 - Vite 8 + React 19, Tailwind v4, `@trainerr/ui` source-aliased (bucket 2); `types`/`enums`/`permissions` consumed as built dist via `optimizeDeps.include` (bucket 1 - build packages before `vite dev`).
 - Dev proxy `/api/v1` → `:4000` UNCHANGED (the refresh cookie Path must match what the browser sees).
-- Access token is memory-only (zustand); `main.tsx` restores the session by calling `/auth/refresh` before importing the router. Single-flight refresh in `lib/auth-refresh.ts`.
-- Routes: `/login` (admin email -> emailed code), `/dashboard` (all admin roles, inside `AppShell`),
-  `/trainer/verify-whatsapp`, `/trainer/onboarding` (placeholder), `/unauthorized`, `*`.
+- **BACKEND-FREE FOR NOW (user decision, 09 Oct):** every query imports from `src/dummyapi/` (localStorage
+  users/sessions in `dummy-db.ts`, any OTP = `123456`); real `api/**/*.api.ts` files are kept but unused.
+  The list of endpoints + contracts the FE needs (and which need backend changes) is
+  `apps/frontend/need.api.ts` - append to it whenever a page needs a new endpoint.
+- Session (all roles) = backend-owned httpOnly session cookie (user decision, 09 Oct). The FE stores NO
+  token (no auth store, no Authorization header, no /auth/refresh): `apiClient` uses `withCredentials`.
+  `GET /auth/me` IS the session: `meQuery` (react-query) resolves `Me | null` (401 -> null).
+  `main.tsx`: (dev `?as=admin|buyer|trainer-done` signs in as a seeded dummy user) -> fetch `meQuery`,
+  then imports the router. Sign-ins (admin login, trainer OTP verify) return `Me` -> `lib/session.ts
+  startSession` caches it; logout -> `endSession`. Any other 401 -> `lib/session-expired.ts` signs out
+  locally and redirects (admins -> `/admin-login`, others -> `/`).
+- Login pages (user decision, 09 Oct): `/admin-login` = admins, email + OTP. `/login` = buyers + trainers
+  (one role per account), WhatsApp number + password (default form) or "Use OTP to log in" (WhatsApp
+  code): `POST /auth/user/password-login`, `/auth/user/otp/request`, `/auth/user/otp-login` -> `Me` +
+  session cookie. Failures are generic (`INVALID_CREDENTIALS` / `OTP_INVALID`). Contracts in
+  `@trainerr/types` `auth/user-login.dto.ts`, `passwordSchema` (min 8). The trainer's password is set at
+  onboarding step 1 (with the email); the users row is created by the step-1 OTP verify.
+  Shared FE bits: `components/OtpInput.tsx`, `components/PasswordInput.tsx`, `lib/phone.ts`.
+- Roles: `USER_ROLE` / `UserRole` in `@trainerr/permissions` (admin roles + TRAINER + BUYER);
+  `Me` in `@trainerr/types` (`auth/me.ts`).
+- Routing = `GET /auth/me` (`routes/guards.ts homePathFor`): trainer -> `onboardingStep` 1..7 = that
+  onboarding step, > 7 = `/trainer/home` (dummy page); buyer -> `/home` (placeholder); admins -> `/dashboard`.
+  Signed out -> landing `/`. Trainer sign-in = onboarding step 1 WhatsApp OTP verify.
+- Routes: `/` landing, `/admin-login`, `/dashboard` (admin roles, `AppShell`), `/home` (buyer),
+  `/trainer/onboarding/*` (signed out or unfinished trainer), `/trainer/home`, `/unauthorized`, `*`.
 - `react-hooks` lint: use `useWatch`, not `form.watch()`.
 
 ## Cross-cutting conventions

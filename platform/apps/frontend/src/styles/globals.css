@@ -36,6 +36,19 @@
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
+
+  /* Trainer-facing brand palette ("Premium Professional", trainer onboarding design). */
+  --color-brand: #4338ca;
+  --color-brand-deep: #2a14b4;
+  --color-brand-soft: #e3dfff;
+  --color-surface: #faf8ff;
+  --color-surface-low: #f2f3ff;
+  --color-surface-container: #eaedff;
+  --color-ink: #131b2e;
+  --color-ink-soft: #464554;
+  --color-outline: #c7c4d7;
+  --shadow-premium: 0 10px 30px rgba(15, 23, 42, 0.06);
+  --shadow-premium-sm: 0 6px 16px rgba(15, 23, 42, 0.05);
 }
 
 /* The app owns the VALUES of the shared semantic tokens; @trainerr/ui only

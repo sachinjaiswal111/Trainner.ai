@@ -22,8 +22,8 @@ export default function DashboardPage() {
               <dd>{me.name}</dd>
               <dt className="text-muted-foreground">Email</dt>
               <dd>{me.email}</dd>
-              <dt className="text-muted-foreground">Phone</dt>
-              <dd>{me.phone}</dd>
+              <dt className="text-muted-foreground">WhatsApp</dt>
+              <dd>{me.whatsappNumber ?? "-"}</dd>
               <dt className="text-muted-foreground">Role</dt>
               <dd>{me.role}</dd>
             </dl>

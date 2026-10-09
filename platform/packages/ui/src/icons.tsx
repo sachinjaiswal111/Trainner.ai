@@ -29,4 +29,12 @@ export {
   CalendarCheck as IconCalendarCheck,
   Handshake as IconHandshake,
   CircleCheck as IconCircleCheck,
+  CircleAlert as IconAlert,
+  Bookmark as IconBookmark,
+  Cloud as IconCloud,
+  CloudCheck as IconCloudCheck,
+  Lock as IconLock,
+  FileText as IconFileText,
+  FileUp as IconFileUpload,
+  Link as IconLink,
 } from "lucide-react";

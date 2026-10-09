@@ -1,0 +1,30 @@
+Trainer onboarding: verify step redesign + dummy API (09 Oct)
+
+Request: each onboarding page has its own state loaded from an API. Backend endpoints don't exist
+yet, so add a dummyapi folder set up like production (swap later). Redesign VerifyWhatsApp and the
+progress bar from the working-dummy-site/trainer-onboarding design. Everything responsive.
+Decision (asked): OTP keeps the REAL trainer-verification API; only onboarding data is dummy.
+
+Done:
+- @trainerr/types: TrainerOnboardingDraft, saveVerifyStepDto (rebuilt dist).
+- @trainerr/ui icons: IconAlert, IconBookmark, IconCloud, IconCloudCheck, IconLock.
+- globals.css: brand tokens (brand, brand-deep, brand-soft, surface*, ink, ink-soft, outline,
+  shadow-premium[-sm]).
+- src/dummyapi/dummy-client.ts (latency, axios-shaped success, AxiosError failures, localStorage
+  table) + dummyapi/trainer-onboarding/onboarding-draft.dummy.ts (GET draft, PUT verify step).
+- src/api/trainer-onboarding/: onboarding-draft.queries.ts, save-verify-step.queries.ts.
+- onboarding-steps.ts: all 7 steps (Verify, Your resume, Review draft, Teaching, Availability,
+  Proof, Preview); unbuilt steps have no path.
+- guards: async requireOnboardingStep(n) / redirectToOnboardingStep use draft.currentOnboardingStep.
+- Layout: OnboardingHeader (brand, For trainers, Progress saved, Save & finish later),
+  OnboardingProgress (stepper md+, "Step x of n" bar below md).
+- Components: PageTitle, OnboardingCard, FormField, StepFooter (sticky on mobile), OtpInput,
+  onboarding.styles.ts.
+- VerifyWhatsApp: details (email + +91 number) -> OTP boxes (auto-submit, paste, resend) ->
+  saves email -> step 2; returning verified trainer sees "WhatsApp verified" + email + Continue.
+- ResumeUpload: placeholder in the new layout. Removed StepCard and app/trainer-verification/.
+- Checked: tsc + eslint clean for new code; vite build OK; screenshots at 1440px and 390px.
+
+Open: ResumeExtract design for step 2; real backend endpoints for the draft; the verified/OTP
+states were not screenshotted (need the backend). Pre-existing tsc errors in
+api/auth/login.queries.ts and stores/auth.store.ts untouched.

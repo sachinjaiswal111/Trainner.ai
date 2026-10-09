@@ -7,7 +7,6 @@ import { Button, IconLoader, Input, Label, toast } from "@trainerr/ui";
 import { useLogin } from "@/api/auth/login.queries";
 import { useRequestOtp } from "@/api/auth/request-otp.queries";
 import { homePathFor } from "@/routes/guards";
-import { useAuthStore } from "@/stores/auth.store";
 import { getApiErrorCode, getApiErrorMessage } from "@/types/api.types";
 import { adminEmailFormSchema, adminOtpFormSchema, type AdminEmailFormValues, type AdminOtpFormValues } from "../auth.schemas";
 import { AuthCard } from "../components/auth-card";
@@ -51,9 +50,8 @@ export default function AdminLoginPage() {
   const onLogin = otpForm.handleSubmit(async (values) => {
     if (!email || loginMutation.isPending) return;
     try {
-      const session = await loginMutation.mutateAsync({ email, otp: values.otp });
-      useAuthStore.getState().setSession(session);
-      navigate(homePathFor(session.admin.role), { replace: true });
+      const me = await loginMutation.mutateAsync({ email, otp: values.otp }); // backend set the session cookie
+      navigate(homePathFor(me), { replace: true });
     } catch (e) {
       const code = getApiErrorCode(e);
       if (code === API_ERROR_CODE.OTP_EXPIRED || code === API_ERROR_CODE.OTP_TOO_MANY_ATTEMPTS) otpForm.reset();

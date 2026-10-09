@@ -7,7 +7,7 @@ import { ApiSuccessResponse, asyncHandler, createErrorHandler, logContextMiddlew
 import { env } from "./config/env.config";
 import { logger } from "./logger";
 import { notFoundMiddleware } from "./middlewares/not-found.middleware";
-import { authRouter } from "./app/auth/auth.routes";
+import { authRouter } from "./app/AdminAuth/auth.routes";
 import { trainerVerificationRouter } from "./app/trainer-verification/trainer-verification.routes";
 
 export function createApp(): Express {

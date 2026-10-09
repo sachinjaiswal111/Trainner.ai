@@ -46,7 +46,7 @@ export function Navbar() {
           type="button"
           variant="outline"
           className="h-10 justify-self-end rounded-xl border-zinc-200 bg-white px-6 text-base font-normal text-zinc-900 shadow-sm hover:bg-zinc-50 sm:h-11 sm:px-9"
-          onClick={()=>{navigate(ROUTE_PATHS.ADMIN_LOGIN)}}
+          onClick={()=>{navigate(ROUTE_PATHS.LOGIN)}}
         >
           Login
         </Button>

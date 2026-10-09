@@ -1,0 +1,29 @@
+Onboarding step 2 (Your resume) + per-step data (09 Oct)
+
+Request
+- Build step 2 from the design (prototype: working-dummy-site/trainer-onboarding "sources"), keep it
+  responsive, fake APIs, update need.api.ts. Each step keeps its own saved data so going back shows
+  (and lets you change) what was given. Flow only till step 2; after it -> dummy page.
+
+Decisions
+- Data model: step 1 OTP creates the USERS row; first step-2 save creates the TRAINERS row.
+- Per step: GET to load + PUT to save. PUT = upsert (backend decides create vs update) - answers
+  "how does the FE know POST vs PATCH": it doesn't need to.
+- Upload: POST /trainer-onboarding/resume-upload (multipart); storage is the backend's concern.
+- Dropped the prototype's "sample resume" demo box.
+- Skip shown only while nothing is saved (skipping later would wipe data).
+
+Done
+- @trainerr/types: verify-step.dto.ts (VerifyStepData, saveVerifyStepDto), resume-step.dto.ts
+  (UploadedResume, ResumeStepData, saveResumeStepDto, linkedinProfileUrlSchema, limits); removed
+  onboarding-draft.dto.ts. @trainerr/ui: IconFileText, IconFileUpload, IconLink.
+- Dummy: users.v2 + trainers + resume-uploads tables; toMe derives onboardingStep;
+  onboarding-steps.dummy.ts (verify + resume GET/PUT, upload).
+- FE: verify-step / resume-step queries; ResumeUpload page (FileDrop/FileRow, paste, LinkedIn,
+  Skip); StepFooter `note`; PrivacyNote, SectionHeader; step 1 prefills from its own GET;
+  step 3 route -> DummyPage (embedded).
+- need.api.ts: 5 onboarding endpoints + schema gaps (no column for resume text / trainer LinkedIn).
+
+Note
+- Shared packages rebuilt + Vite cache cleared: restart `pnpm dev`.
+- Old dummy data (users table) was replaced by users.v2 - sign up again in the browser.

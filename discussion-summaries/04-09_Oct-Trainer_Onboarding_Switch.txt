@@ -1,0 +1,26 @@
+Trainer onboarding layout (09 Oct)
+
+Request 1: under trainer-onboarding, show VerifyWhatsApp when there is no verified trainer,
+otherwise ResumeUpload.
+Request 2: make Onboarding.tsx a proper, extensible setup - fixed home-page navbar, a progress
+bar on top, and the middle content changing per step via the router.
+
+Done (apps/frontend/src):
+- app/trainer-onboarding/Onboarding.tsx: layout = sticky <Navbar /> (landing) + <OnboardingProgress />
+  + <Outlet /> for the current step.
+- app/trainer-onboarding/onboarding-steps.ts: ONBOARDING_STEPS (id, label, path,
+  requiresVerification) - single source for order, progress bar and redirects.
+- components/OnboardingProgress.tsx (bar + "Step x of n" + step labels), components/StepCard.tsx.
+- pages/VerifyWhatsApp.tsx: moved from app/trainer-verification/pages/verify-whatsapp.page.tsx;
+  after verify navigates to the next step. pages/ResumeUpload.tsx: placeholder.
+- routes: /trainer/onboarding (layout) -> index redirects to the current step;
+  /trainer/onboarding/verify-whatsapp and /trainer/onboarding/resume-upload guarded by
+  requireOnboardingStep. /trainer/verify-whatsapp -> redirect to /trainer/onboarding.
+- store: isTrainerWhatsAppVerified() replaced by selectIsTrainerWhatsAppVerified.
+- Architecture skill updated.
+
+Adding a step: path in route-paths.ts + entry in ONBOARDING_STEPS + child route in router.tsx.
+
+Open: the real resume upload flow; landing Navbar's in-page anchor links don't apply on
+onboarding pages. Pre-existing tsc errors in api/auth/login.queries.ts and stores/auth.store.ts
+were not touched.

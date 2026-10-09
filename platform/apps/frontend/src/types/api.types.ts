@@ -1,5 +1,5 @@
 import { isAxiosError } from "axios";
-import type { ApiErrorCode, ApiFailure, ApiSuccess } from "@trainerr/types";
+import { API_ERROR_CODE, type ApiErrorCode, type ApiFailure, type ApiSuccess, type TrainerOtpCooldownDetail } from "@trainerr/types";
 
 // Envelope shapes come from @trainerr/types - never hand-typed here.
 export type ApiSuccessBody<T> = ApiSuccess<T>;
@@ -17,4 +17,10 @@ export function getApiErrorMessage(error: unknown, fallback = "Something went wr
 
 export function isForbiddenError(error: unknown): boolean {
   return isAxiosError(error) && error.response?.status === 403;
+}
+
+// Seconds to wait from an OTP_RESEND_COOLDOWN (429) failure, if that's what it is.
+export function getOtpCooldownSeconds(error: unknown): number | undefined {
+  if (getApiErrorCode(error) !== API_ERROR_CODE.OTP_RESEND_COOLDOWN || !isAxiosError<ApiErrorBody>(error)) return undefined;
+  return (error.response?.data.errors?.[0] as TrainerOtpCooldownDetail | undefined)?.retryAfterSeconds;
 }

@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import { UnauthorizedError } from "@trainerr/http";
 import { setLogContext } from "@trainerr/logger";
 import { API_ERROR_CODE } from "@trainerr/types";
-import { verifyAccessToken } from "../app/auth/services/auth.tokens.service";
+import { verifyAccessToken } from "../app/AdminAuth/services/auth.tokens.service";
 
 // Verifies signature/expiry only - no per-request DB round trip. Not applied
 // globally: /health and the public /api/v1/auth/* routes stay open.

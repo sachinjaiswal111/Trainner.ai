@@ -1,0 +1,30 @@
+Auth /me routing + all-dummy frontend (09 Oct)
+
+Request
+- Ignore search worker and backend. Frontend flow: signed-out -> landing -> "Register as a trainer"
+  -> onboarding step 1. With a token: GET /auth/me gives role + onboarding step; trainer -> their
+  onboarding step (step > 7 -> dummy page), buyer -> home. All APIs dummy. Keep a need.api.ts
+  listing the APIs the frontend needs.
+
+Decisions (asked)
+- Trainer token: comes from step 1 WhatsApp OTP verify; routing uses /auth/me (role + onboardingStep).
+- Buyer: no sign-in UI; just role BUYER -> /home.
+- Admin login/dashboard: kept, switched to dummy.
+- Completed rule: literally onboardingStep > 7.
+
+Done
+- @trainerr/permissions: USER_ROLE / UserRole / isAdminRole. @trainerr/types: Me, UserSession,
+  RefreshedSession (additive; backend untouched, still typechecks).
+- FE dummy backend: dummyapi/dummy-db.ts (users + sessions + refresh-cookie stand-in, seeds
+  admin/buyer/trainer-done, OTP 123456), auth.dummy.ts, trainer-otp.dummy.ts, onboarding-draft.dummy.ts.
+- Auth store = token only; /auth/me in react-query (meQuery); lib/session.ts start/endSession.
+- guards.ts rewritten around /auth/me; new routes /home (buyer), /trainer/home (DummyPage);
+  onboarding layout guard; LogoutButton; removed trainer-verification store + draft query.
+- need.api.ts at apps/frontend root.
+
+Test
+- / -> Register -> any number -> code 123456 -> step 2. Reload -> resumes step 2.
+- /?as=buyer -> /home, /?as=trainer-done -> /trainer/home, /?as=admin -> /dashboard.
+
+Next
+- Second onboarding page design from the user.

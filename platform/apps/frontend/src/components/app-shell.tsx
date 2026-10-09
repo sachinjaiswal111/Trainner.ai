@@ -1,19 +1,12 @@
-import { Outlet, useNavigate } from "react-router-dom";
-import { Button, IconLogOut } from "@trainerr/ui";
-import { useLogout } from "@/api/auth/logout.queries";
+import { Outlet } from "react-router-dom";
+import { useMe } from "@/api/auth/me.queries";
+import { LogoutButton } from "@/components/logout-button";
 import { ROUTE_PATHS } from "@/routes/route-paths";
-import { useAuthStore } from "@/stores/auth.store";
 
-// One shared layout for every authenticated page. Add nav items here as
+// One shared layout for every authenticated admin page. Add nav items here as
 // feature areas (trainers, verification, ...) land.
 export function AppShell() {
-  const admin = useAuthStore((s) => s.admin);
-  const navigate = useNavigate();
-  const logout = useLogout();
-
-  const onLogout = () => {
-    logout.mutate(undefined, { onSettled: () => navigate(ROUTE_PATHS.LOGIN, { replace: true }) });
-  };
+  const { data: me } = useMe();
 
   return (
     <div className="min-h-screen">
@@ -21,14 +14,12 @@ export function AppShell() {
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
           <span className="font-semibold">Trainerr Admin</span>
           <div className="flex items-center gap-3 text-sm">
-            {admin && (
+            {me && (
               <span className="text-muted-foreground">
-                {admin.name} · {admin.role}
+                {me.name} · {me.role}
               </span>
             )}
-            <Button variant="outline" size="sm" onClick={onLogout} disabled={logout.isPending}>
-              <IconLogOut /> Log out
-            </Button>
+            <LogoutButton redirectTo={ROUTE_PATHS.ADMIN_LOGIN} />
           </div>
         </div>
       </header>
