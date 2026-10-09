@@ -9,6 +9,7 @@ cdk.out/
 coverage/
 production-env
 
+services/document-text
 # Local-only tests (kept out of the PR per mentor review). Already-tracked ones
 # must also be untracked once: git rm --cached <path>
 packages/whatsapp/src/wati.test.ts
