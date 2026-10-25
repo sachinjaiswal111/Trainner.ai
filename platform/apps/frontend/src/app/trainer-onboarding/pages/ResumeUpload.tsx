@@ -1,17 +1,15 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  API_ERROR_CODE,
   RESUME_FILE_EXTENSIONS,
   RESUME_MAX_MB,
-  RESUME_TEXT_MIN_LENGTH,
   linkedinProfileUrlSchema,
-  type ResumeStepData,
-  type SaveResumeStepDto,
-  type UploadedResume,
+  type ResumeDetails,
 } from "@trainerr/types";
-import { Button, IconFileText, IconLink, IconLoader, IconRefresh, Input, cn, toast } from "@trainerr/ui";
-import { useResumeStep, useSaveResumeStep, useUploadResume } from "@/api/trainer-onboarding/resume-step.queries";
-import { getApiErrorMessage } from "@/types/api.types";
+import { Button, IconFileText, IconLink, IconLoader, IconRefresh, Input, toast } from "@trainerr/ui";
+import { useResumeStep, useUploadResume } from "@/api/trainer-onboarding/resume-step.queries";
+import { getApiErrorCode, getApiErrorMessage } from "@/types/api.types";
 import { FileDrop, FileRow } from "../components/ResumeFile";
 import { FormField } from "../components/FormField";
 import { OnboardingCard } from "../components/OnboardingCard";
@@ -25,10 +23,13 @@ import { nextOnboardingStepPath, previousOnboardingStepPath } from "../onboardin
 const STEP = 2;
 const TITLE = "Share what you already have";
 const SUBTITLE = "Our AI reads it and fills in your profile. You'll review every detail before anything is shown to colleges.";
+const FILE_TYPES_LABEL = "PDF, DOC or DOCX";
 
-// Onboarding step 2: resume file and/or pasted text and/or LinkedIn link.
-// Loads this step's saved data (GET), so coming back shows what was given; saving
-// is one upsert (PUT) - the backend creates the trainer on the first save.
+// Onboarding step 2 (REAL backend): resume file (required) + optional LinkedIn link.
+// Choosing a file only keeps it on the page; "Continue" sends ONE request with the
+// file + link (POST /trainer-onboarding/resume-upload), which saves the step.
+// Coming back shows the saved resume (name = download link) and link (GET);
+// without a new file and an unchanged link, Continue just moves on.
 export default function ResumeUploadPage() {
   const { data, isPending, isError, refetch } = useResumeStep();
 
@@ -58,66 +59,59 @@ export default function ResumeUploadPage() {
   return <ResumeForm saved={data} />;
 }
 
-const isEmpty = (s: ResumeStepData) => !s.resume && !s.resumeText && !s.linkedinUrl;
-
 function validResumeFile(file: File): string | null {
   if (!RESUME_FILE_EXTENSIONS.some((ext) => file.name.toLowerCase().endsWith(ext))) {
-    return "Please upload a PDF, DOC, DOCX or TXT file.";
+    return `Please upload a ${FILE_TYPES_LABEL} file.`;
   }
   if (file.size > RESUME_MAX_MB * 1024 * 1024) return `That file is larger than ${RESUME_MAX_MB} MB.`;
   return null;
 }
 
-function ResumeForm({ saved }: { saved: ResumeStepData }) {
+function ResumeForm({ saved }: { saved: ResumeDetails }) {
   const navigate = useNavigate();
   const upload = useUploadResume();
-  const save = useSaveResumeStep();
 
-  const [resume, setResume] = useState<UploadedResume | null>(saved.resume);
-  const [uploadingName, setUploadingName] = useState<string | null>(null);
+  // A newly chosen file (not sent yet) - wins over the saved one.
+  const [file, setFile] = useState<File | null>(null);
+  // false once the trainer chose to replace the saved resume.
+  const [showSaved, setShowSaved] = useState(!!saved.resume);
   const [fileError, setFileError] = useState<string>();
-  const [paste, setPaste] = useState(!saved.resume && !!saved.resumeText);
-  const [text, setText] = useState(saved.resumeText ?? "");
   const [linkedin, setLinkedin] = useState(saved.linkedinUrl ?? "");
 
-  const pastedText = !resume && paste ? text.trim() : "";
-  const textTooShort = pastedText.length > 0 && pastedText.length < RESUME_TEXT_MIN_LENGTH;
+  const savedResume = showSaved ? saved.resume : null;
   const linkedinUrl = linkedin.trim();
   const linkedinError = linkedinUrl ? linkedinProfileUrlSchema.safeParse(linkedinUrl).error?.issues[0]?.message : undefined;
-  const hasSource = !!resume || pastedText.length >= RESUME_TEXT_MIN_LENGTH || (!!linkedinUrl && !linkedinError);
-  const canBuild = hasSource && !textTooShort && !linkedinError && !uploadingName;
+  const linkedinChanged = linkedinUrl !== (saved.linkedinUrl ?? "");
+  // The backend needs a file to save anything: a changed link alone can't be
+  // saved, so the saved resume has to be chosen again (user decision 2a).
+  const needsFileForLinkedin = !file && !!savedResume && linkedinChanged;
+  const canContinue = (!!file || (!!savedResume && !linkedinChanged)) && !linkedinError;
 
-  const onFile = async (file: File) => {
-    const error = validResumeFile(file);
+  const onFile = (picked: File) => {
+    const error = validResumeFile(picked);
     setFileError(error ?? undefined);
-    if (error) return;
-    setUploadingName(file.name);
-    try {
-      setResume(await upload.mutateAsync(file));
-      setPaste(false);
-    } catch (e) {
-      setFileError(getApiErrorMessage(e, "Upload failed - please try again."));
-    } finally {
-      setUploadingName(null);
-    }
+    if (!error) setFile(picked);
   };
 
-  const submit = async (input: SaveResumeStepDto) => {
-    try {
-      await save.mutateAsync(input);
-      const next = nextOnboardingStepPath(STEP);
-      if (next) navigate(next);
-    } catch (e) {
-      toast.error(getApiErrorMessage(e, "Could not save your details"));
-    }
+  const goNext = () => {
+    const next = nextOnboardingStepPath(STEP);
+    if (next) navigate(next);
   };
 
-  const onBuild = () =>
-    submit({
-      resumeKey: resume?.key ?? null,
-      resumeText: pastedText || null,
-      linkedinUrl: linkedinUrl || null,
-    });
+  const onContinue = async () => {
+    // Nothing new: the step is already saved.
+    if (!file) return goNext();
+    try {
+      await upload.mutateAsync({ file, linkedinUrl: linkedinUrl || null });
+      toast.success("Resume saved");
+      goNext();
+    } catch (e) {
+      const message = getApiErrorMessage(e, "Could not save your resume - please try again.");
+      // File problems (type, content, size) belong next to the file.
+      if (getApiErrorCode(e) === API_ERROR_CODE.VALIDATION_FAILED) setFileError(message);
+      else toast.error(message);
+    }
+  };
 
   const back = previousOnboardingStepPath(STEP);
 
@@ -131,56 +125,40 @@ function ResumeForm({ saved }: { saved: ResumeStepData }) {
             title="Your resume"
             subtitle="The fastest way - most trainers only need to confirm what we find."
           />
-          {uploadingName ? (
-            <FileRow name={uploadingName} status="Uploading…" busy />
-          ) : resume ? (
+          {file ? (
             <FileRow
-              name={resume.name}
-              size={resume.size}
-              status="Ready to read"
+              name={file.name}
+              size={file.size}
+              status={upload.isPending ? "Uploading…" : "Ready to upload"}
+              busy={upload.isPending}
+              onRemove={
+                upload.isPending
+                  ? undefined
+                  : () => {
+                      setFile(null);
+                      setFileError(undefined);
+                    }
+              }
+            />
+          ) : savedResume ? (
+            <FileRow
+              name={savedResume.name}
+              size={savedResume.size}
+              status="Saved · click the name to download"
+              href={savedResume.downloadUrl}
+              removeLabel="Replace"
               onRemove={() => {
-                setResume(null);
+                setShowSaved(false);
                 setFileError(undefined);
               }}
             />
-          ) : paste ? (
-            <FormField
-              htmlFor="resume-text"
-              label="Paste your resume text"
-              help={
-                textTooShort
-                  ? `Add a bit more - at least ${RESUME_TEXT_MIN_LENGTH} characters.`
-                  : "Plain text is fine - we'll pick out roles, education and skills."
-              }
-            >
-              <textarea
-                id="resume-text"
-                rows={8}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                placeholder={"Your Name\nFull Stack Developer | Java · Spring Boot\nSoftware Engineer at XYZ Technologies (Jul 2022 - Present)\n…"}
-                className={cn(INPUT, "h-auto min-h-40 w-full resize-y border py-2.5 outline-none focus-visible:ring-[3px]")}
-              />
-            </FormField>
           ) : (
             <FileDrop
               accept={RESUME_FILE_EXTENSIONS.join(",")}
-              hint={`PDF, DOC, DOCX or TXT · up to ${RESUME_MAX_MB} MB`}
+              hint={`${FILE_TYPES_LABEL} · up to ${RESUME_MAX_MB} MB`}
               invalid={!!fileError}
               onFile={onFile}
             />
-          )}
-          {!resume && !uploadingName && (
-            <button
-              type="button"
-              onClick={() => {
-                setPaste(!paste);
-                setFileError(undefined);
-              }}
-              className="mt-3 text-xs font-semibold text-brand hover:underline"
-            >
-              {paste ? "Upload a file instead" : "No file handy? Paste the text instead"}
-            </button>
           )}
           {fileError && (
             <p role="alert" className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -200,7 +178,13 @@ function ResumeForm({ saved }: { saved: ResumeStepData }) {
             }
             subtitle="Helps us fill in work history your resume may not have."
           />
-          <FormField htmlFor="linkedin" label="LinkedIn profile link" error={linkedinError} className="[&>label]:sr-only">
+          <FormField
+            htmlFor="linkedin"
+            label="LinkedIn profile link"
+            error={linkedinError}
+            help={needsFileForLinkedin ? "To save a new link, choose your resume file again (Replace above)." : undefined}
+            className="[&>label]:sr-only"
+          >
             <Input
               id="linkedin"
               type="url"
@@ -223,23 +207,10 @@ function ResumeForm({ saved }: { saved: ResumeStepData }) {
 
       <StepFooter
         onBack={back ? () => navigate(back) : undefined}
-        nextLabel="Build my profile"
-        onNext={onBuild}
-        disabled={!canBuild}
-        loading={save.isPending}
-        note={
-          // Only before anything is saved: skipping later would wipe what they gave.
-          isEmpty(saved) && (
-            <button
-              type="button"
-              disabled={save.isPending}
-              onClick={() => submit({ resumeKey: null, resumeText: null, linkedinUrl: null })}
-              className="text-xs text-ink-soft underline hover:text-brand disabled:opacity-50"
-            >
-              Skip - I'll fill everything in myself
-            </button>
-          )
-        }
+        nextLabel="Continue"
+        onNext={onContinue}
+        disabled={!canContinue}
+        loading={upload.isPending}
       />
     </>
   );

@@ -24,5 +24,8 @@ export const API_ERROR_CODE = {
   WHATSAPP_DELIVERY_FAILED: "WHATSAPP_DELIVERY_FAILED",
   EMAIL_DELIVERY_FAILED: "EMAIL_DELIVERY_FAILED",
   FORBIDDEN: "FORBIDDEN",
+  ALREADY_REGISTERED: "ALREADY_REGISTERED", // 409 - email or WhatsApp number has an account; log in instead
+  USER_NOT_REGISTERED: "USER_NOT_REGISTERED", // 404 - OTP login for a number with no account; sign up instead
+  FILE_UPLOAD_FAILED: "FILE_UPLOAD_FAILED", // 503 - file storage (S3) rejected / unreachable; retry
 } as const;
 export type ApiErrorCode = (typeof API_ERROR_CODE)[keyof typeof API_ERROR_CODE];

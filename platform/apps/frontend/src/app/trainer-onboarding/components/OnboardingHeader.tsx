@@ -3,6 +3,7 @@ import { Button, IconBookmark, IconCloudCheck, cn, toast } from "@trainerr/ui";
 import { USER_ROLE } from "@trainerr/permissions";
 import { useMe } from "@/api/auth/me.queries";
 import { LogoutButton } from "@/components/logout-button";
+import { homePathFor } from "@/routes/guards";
 import { ROUTE_PATHS } from "@/routes/route-paths";
 
 // Onboarding header: brand + (once signed in as a trainer) save state, "Save & finish later", log out.
@@ -13,7 +14,8 @@ export function OnboardingHeader() {
   return (
     <header className="sticky top-0 z-30 border-b border-outline/40 bg-surface/90 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-3 px-4 sm:gap-4 sm:px-5">
-        <Link to={ROUTE_PATHS.ROOT} aria-label="Trainerrs.ai home" className="flex shrink-0 items-center gap-2">
+        {/* Signed in -> that user's home (homePathFor); signed out -> landing. */}
+        <Link to={me ? homePathFor(me) : ROUTE_PATHS.ROOT} aria-label="Trainerrs.ai home" className="flex shrink-0 items-center gap-2">
           <span className="flex size-8 items-center justify-center rounded-lg bg-brand-deep font-extrabold text-white">T</span>
           <span className="hidden text-lg font-extrabold tracking-tight text-ink sm:block">
             Trainerrs<span className="text-brand-deep">.ai</span>

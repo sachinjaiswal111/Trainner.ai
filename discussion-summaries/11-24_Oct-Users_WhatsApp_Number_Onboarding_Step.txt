@@ -1,0 +1,29 @@
+Schema: WhatsApp number + onboarding step move to users (24 Oct)
+
+Decisions (discussed first)
+- users.phone renamed to users.whatsapp_number (the user's only number, E.164, unique).
+- trainers.whatsapp_number + trainers.whatsapp_same_as_phone dropped (duplicate of users).
+- trainers.onboarding_status dropped - only the step number is stored; FE decides from it.
+- trainers.current_onboarding_step moved to users.onboarding_step: NOT NULL default 1 on EVERY
+  user, CHECK 1..8, 8 = onboarding completed.
+- schema.js updated too (stays the source of truth).
+
+Done
+- schema.js, packages/db (users.ts, trainers.ts, enums.ts - onboarding_status pgEnum removed).
+- @trainerr/enums: ONBOARDING_STATUS removed. @trainerr/types: getLastCompletedOnboardingStep
+  replaced by ONBOARDING_COMPLETED_STEP (8) + isOnboardingCompleted().
+- dal: trainers.repository deleted; usersRepository.findUserOnboardingByWhatsappNumber added;
+  AdminAuthRecord.phone -> whatsappNumber (AdminMe.phone API contract unchanged).
+- PB: trainer verify-otp looks up users (trainer users only) and isOnboarded = step 8.
+- Migration 0003_users_whatsapp_number_and_onboarding_step (hand-written: drizzle-kit's rename
+  prompt needs a TTY; generated with --custom, snapshot patched; `db:generate` reports no drift).
+  RENAME keeps existing phone data.
+- Applied to local docker DB and (user-approved) to Supabase (the PB .env DATABASE_URL points there;
+  packages/db/.env still points to local docker). Trainer OTP request + verify tested on Supabase.
+- Architecture skill, need.api.ts and FE comments updated. All packages build; PB/FE/SSLW typecheck.
+
+Notes / open
+- users.phone_verified_at kept its name (could become whatsapp_verified_at).
+- Frontend dummy db still keeps the step on its dummy trainers record (dummy only).
+- A buyer with the same number gets user: null at trainer verify - creating the trainer user would
+  then hit uq_users_whatsapp_number (one role per account; not handled yet).

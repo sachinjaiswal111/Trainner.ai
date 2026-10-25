@@ -7,7 +7,6 @@ import type { UserRole } from "@trainerr/permissions";
 export interface Me {
   userId: number;
   role: UserRole;
-  name: string | null;
   email: string | null;
   whatsappNumber: string | null;
   // Trainers only (null otherwise). 1..7 = the step to resume; > 7 = onboarding finished.

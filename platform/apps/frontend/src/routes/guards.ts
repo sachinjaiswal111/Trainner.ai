@@ -6,7 +6,7 @@ import { isOnboardingComplete, onboardingStepPath } from "@/app/trainer-onboardi
 import { queryClient } from "@/lib/query-client";
 import { ROUTE_PATHS } from "./route-paths";
 
-// Where a signed-in user belongs, from GET /auth/me:
+// Where a signed-in user belongs, from GET /user/auth/me:
 //  trainer -> onboarding step to resume, or the trainer home once finished (step > 7)
 //  buyer   -> home, admins -> dashboard
 export function homePathFor(me: Me): string {
@@ -30,7 +30,7 @@ function assertNever(value: never): never {
   throw new Error(`Unhandled role: ${String(value)}`);
 }
 
-// /auth/me (cached since main.tsx / sign-in); null = signed out.
+// /user/auth/me (cached since main.tsx / sign-in); null = signed out.
 async function currentMe(): Promise<Me | null> {
   try {
     return await queryClient.ensureQueryData(meQuery);
@@ -67,7 +67,7 @@ export const requireOnboardingAccess: LoaderFunction = async () => {
   return null;
 };
 
-// Furthest step the user may open = /auth/me onboardingStep (signed out -> step 1).
+// Furthest step the user may open = /user/auth/me onboardingStep (signed out -> step 1).
 async function reachableOnboardingStep(): Promise<number> {
   const me = await currentMe();
   return me?.role === USER_ROLE.TRAINER ? (me.onboardingStep ?? ONBOARDING_FIRST_STEP) : ONBOARDING_FIRST_STEP;
@@ -78,6 +78,9 @@ export const redirectToOnboardingStep: LoaderFunction = async () =>
   redirect(onboardingStepPath(await reachableOnboardingStep()));
 
 // Step N opens only once the trainer has reached it; otherwise -> their current step.
+// Step 1 is always open: signed out = registration form, signed in = their
+// verified number + email (read-only). (Non-trainers never get here -
+// requireOnboardingAccess sends them to their home.)
 export function requireOnboardingStep(step: number): LoaderFunction {
   return async () => {
     if (step === ONBOARDING_FIRST_STEP) return null;

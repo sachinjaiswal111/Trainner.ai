@@ -15,7 +15,7 @@ export const router = createBrowserRouter([
   {
     path: ROUTE_PATHS.ROOT,
     element: <Outlet />,
-    HydrateFallback: () => null, // loaders read the session settled in main.tsx (cached /auth/me)
+    HydrateFallback: () => null, // loaders read the session settled in main.tsx (cached /user/auth/me)
     children: [
       {
         index: true,
@@ -66,7 +66,7 @@ export const router = createBrowserRouter([
           })),
       },
       {
-        // Trainer home once onboarding is finished (/auth/me onboardingStep > 7). Dummy for now.
+        // Trainer home once onboarding is finished (/user/auth/me onboardingStep > 7). Dummy for now.
         path: ROUTE_PATHS.TRAINER_HOME,
         loader: requireOnboardingComplete,
         lazy: () =>

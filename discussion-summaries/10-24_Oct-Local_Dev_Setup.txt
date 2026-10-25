@@ -1,0 +1,19 @@
+Local dev setup + first run (24 Oct)
+
+Asked
+- Explain the project and how to start development; then start it (no super-admin seed, skip search worker).
+
+Done (no code changes)
+- Installed pnpm 10.34.5 globally; `pnpm install` in platform/.
+- Created gitignored .env files from .env.example: packages/db, apps/platform-backend (generated RS256
+  keypair + random JWT_REFRESH_SECRET / TRAINER_VERIFICATION_SECRET / SERVICE_COMMUNICATION_SECRET),
+  apps/search-service-worker (same SERVICE_COMMUNICATION_SECRET), apps/frontend.
+- Started Docker Desktop; `docker compose up -d postgres` (localstack pull failed on a DNS/network
+  error - not needed while SQS producer is unused and SSLW is skipped).
+- `db:migrate` (0000-0002) + `db:seed` (admin_roles, delivery modes). Super-admin NOT seeded.
+- Built all packages; running PB (:4000, /health OK) + frontend (:5173) via
+  `pnpm --filter @trainerr/platform-backend --filter @trainerr/frontend --parallel run dev`.
+
+Notes
+- Frontend uses src/dummyapi (any OTP = 123456; ?as=admin|buyer|trainer-done dev sign-in).
+- `pnpm dev` at the root also starts SSLW and runs `docker compose up -d` (needs localstack image).

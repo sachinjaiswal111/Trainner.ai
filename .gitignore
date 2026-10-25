@@ -1,4 +1,13 @@
 .DS_Store
+Thumbs.db
 prompt-logs.txt
 .gstack/
 node_modules/
+.env
+.env.*
+!.env.example
+.idea/
+.venv/
+__pycache__/
+# Personal Claude Code settings (shared ones live in .claude/settings.json)
+.claude/settings.local.json

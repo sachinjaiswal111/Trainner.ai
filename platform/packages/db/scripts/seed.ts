@@ -1,7 +1,7 @@
 import "dotenv/config";
-import { DELIVERY_MODE } from "@trainerr/enums";
+import { DELIVERY_MODE, PROFILE_LINK_TYPE } from "@trainerr/enums";
 import { ADMIN_ROLES } from "@trainerr/permissions";
-import { adminRoles, createDbClient, strictEnumDeliveryModes } from "../src";
+import { adminRoles, createDbClient, enumProfileLinkType, strictEnumDeliveryModes } from "../src";
 
 // Idempotent seed of the fixed vocabularies the app cannot run without.
 // Other strict_enum_* tables stay empty until their values are decided.
@@ -15,7 +15,12 @@ async function main(): Promise<void> {
       .insert(strictEnumDeliveryModes)
       .values(Object.values(DELIVERY_MODE).map((name) => ({ name })))
       .onConflictDoNothing();
-    console.log("Seeded admin_roles and strict_enum_delivery_modes");
+    // Link types the app writes itself (resume upload saves the LinkedIn profile).
+    await db
+      .insert(enumProfileLinkType)
+      .values(Object.values(PROFILE_LINK_TYPE).map((name) => ({ name, isAdminApproved: true })))
+      .onConflictDoNothing();
+    console.log("Seeded admin_roles, strict_enum_delivery_modes and enum_profile_link_type");
   } finally {
     await close();
   }

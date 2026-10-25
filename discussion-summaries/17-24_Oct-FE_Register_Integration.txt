@@ -1,0 +1,37 @@
+Frontend: real /user/auth/me + trainer registration (onboarding step 1) - 24 Oct
+
+Decisions (user)
+- FE calls the real GET /user/auth/me (was the dummy); `name` removed from Me (dashboard/home/app-shell/dummy data).
+- onboardingStep lives in the session token; endpoints that move the step re-issue the cookie (resume upload).
+- Onboarding step 1 = REGISTRATION via /user/auth/register (role TRAINER for now).
+- 1a: a registered trainer starts at onboarding_step 2 (step 1 = registration).
+- Signed in + on step 1 -> trainer goes to their current step; non-trainers go home (layout guard).
+- 409 ALREADY_REGISTERED -> message + "Log in" link (not signed in, so /me can't route them).
+- Onboarding header logo: signed in -> homePathFor(me), signed out -> landing.
+
+Changes
+- Backend: register.verify.service.ts sets onboardingStep 2 for TRAINER; register test updated.
+- FE new: src/api/user-auth/register.api.ts + register.queries.ts (verify -> startSession).
+- FE changed: pages/VerifyWhatsApp.tsx (real register flow; removed VerifiedView + PUT /steps/verify),
+  routes/guards.ts (requireOnboardingStep(1) redirects signed-in trainers past step 1),
+  lib/session-expired.ts (no forced logout on /user/auth/* 401s), onboarding.schemas.ts (removed unused
+  verifyEmailFormSchema), api/auth/me.queries.ts (real), OnboardingHeader.tsx (logo link).
+- need.api.ts, architecture skill updated.
+
+Verification
+- FE typecheck + lint clean; backend typecheck clean; backend tests 67/67.
+- NOT run end-to-end in a browser. Backend .env points at Supabase: migrations 0005-0007 + db:seed must be
+  applied there first (otp_purpose 'register'/'user_login', trainer defaults, linkedin link type).
+
+Open / next
+- Login page (/login) still dummy -> a returning trainer can't sign in from the UI yet (409 link goes there).
+- Resume step page still dummy (real POST/GET resume-upload exist).
+- Dummy trainer-verification + verify-step api/hooks now unused (kept, not deleted).
+
+Follow-up: LoginPage (/login) wired to the real /user/auth/login/{password,request-otp,verify-otp} via new api/auth/user-login.api.ts; user-login.queries.ts no longer imports the dummy. No page change needed (field `code`, errors shown via getApiErrorMessage; 404 USER_NOT_REGISTERED shows the backend message, "Register here" link already on the page). FE typecheck + lint clean.
+
+Follow-up: resume step (ResumeUpload.tsx) on the real API - new api/trainer-onboarding/resume-step.api.ts (GET + multipart POST), resume-step.queries.ts (upload -> set cache + await /me refetch). Decisions: 1A file held in page, one POST on Continue; 2a saved + unchanged link -> just continue (changed link needs the file again); paste text + Skip removed; saved resume name = download link (FileRow href + removeLabel "Replace"); button "Build my profile" -> "Continue" (AI build = v2). FE typecheck + lint clean. Dummy resume functions now unused.
+
+Follow-up: step 1 shows a read-only "Your account" card for a signed-in trainer (WhatsApp number + green Verified badge + email, from /user/auth/me; Continue -> step 2). requireOnboardingStep(1) no longer redirects signed-in trainers away (index route still lands on the current step). FE typecheck + lint clean.
+
+Follow-up: POST /user/auth/logout (backend, inline in user-auth.routes.ts, clears trainerr_session, always 200; 2 tests) + FE LogoutButton uses it. Removed every trainer/buyer dummy: api/trainer-verification/*, verify-step.queries.ts, dummyapi user-login/onboarding-steps/trainer-otp, devSignInAs (main.tsx), dummyTable, verify-step.dto.ts, ResumeStepData/saveResumeStepDto/RESUME_TEXT_MIN_LENGTH; need.api.ts pruned. Admin dummy kept (slim). Typecheck all clean, lint 0 errors, backend tests 69/69.

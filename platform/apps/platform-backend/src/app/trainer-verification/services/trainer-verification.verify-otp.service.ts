@@ -1,8 +1,8 @@
 import { safeEqual } from "@trainerr/crypto";
-import { authOtpsRepository, trainersRepository } from "@trainerr/dal";
-import { ONBOARDING_STATUS, OTP_PURPOSE } from "@trainerr/enums";
+import { authOtpsRepository, usersRepository } from "@trainerr/dal";
+import { OTP_PURPOSE } from "@trainerr/enums";
 import { BadRequestError, TooManyRequestsError } from "@trainerr/http";
-import { API_ERROR_CODE, type TrainerWhatsAppVerified, type VerifyTrainerOtpDto } from "@trainerr/types";
+import { API_ERROR_CODE, isOnboardingCompleted, type TrainerWhatsAppVerified, type VerifyTrainerOtpDto } from "@trainerr/types";
 import { env } from "../../../config/env.config";
 import { logger } from "../../../logger";
 import { issueTrainerVerificationToken } from "./trainer-verification.token.service";
@@ -34,11 +34,12 @@ export async function verifyTrainerOtp({ whatsappNumber, otp }: VerifyTrainerOtp
   // A concurrent request with the same code loses the race here (replay).
   if (!(await authOtpsRepository.consumeOtp(record.id))) throw invalid();
 
-  // Only AFTER the number is proven: attach the existing trainer (if any).
-  // Nothing is created here - a missing trainer means user: null.
-  const trainer = await trainersRepository.findTrainerOnboardingByWhatsappNumber(whatsappNumber);
-  const user = trainer?.userId ?? null;
-  const isOnboarded = trainer?.onboardingStatus === ONBOARDING_STATUS.COMPLETED;
+  // Only AFTER the number is proven: attach the existing trainer user (if any).
+  // Nothing is created here - no trainer user with this number means user: null.
+  const found = await usersRepository.findUserOnboardingByWhatsappNumber(whatsappNumber);
+  const trainer = found?.isTrainer ? found : undefined;
+  const user = trainer?.id ?? null;
+  const isOnboarded = trainer ? isOnboardingCompleted(trainer.onboardingStep) : false;
 
   logger.info("verifyTrainerOtp: verified", { otpId: record.id, userId: user, isOnboarded });
   return {

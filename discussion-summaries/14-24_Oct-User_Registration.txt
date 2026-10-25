@@ -1,0 +1,47 @@
+User Registration (trainer/buyer) - 24 Oct
+
+Decisions (user)
+- Only registration; no login / admin changes.
+- OTP is WhatsApp only. request-otp takes the FULL form { whatsappNumber, email, password, role } so
+  every validation error shows before an OTP is sent; verify takes the same + code.
+- Role comes from the body: TRAINER | BUYER.
+- Session = httpOnly cookie only, JWT holding { userId, role }.
+
+Endpoints (/api/v1/user/auth/register)
+- POST /request-otp: validate -> 409 ALREADY_REGISTERED if email or number exists -> requestOtp
+  (WhatsApp, purpose register) -> 429 OTP_RESEND_COOLDOWN on cooldown.
+- POST /verify: validate (before verifyOtp - bad body never burns the code) -> verifyOtp -> argon2id
+  -> insert user (onboarding_step default 1, phone_verified_at now) -> unique violation = 409 ->
+  201 { userId, role, onboardingStep } + cookie trainerr_session (RS256, 7 days).
+
+Files
+- New: platform-backend src/app/user-auth/ (user-auth.routes.ts, register/register.routes.ts,
+  register.dto.ts, register.service.ts, register.test.ts, controllers/register.controller.ts,
+  utils/user-session.ts); types auth/user-register.dto.ts; db migration 0005_register_otp_purpose.sql
+  (+ meta snapshot/journal).
+- Changed: app.ts (mount), enums OTP_PURPOSE.REGISTER, types API_ERROR_CODE.ALREADY_REGISTERED +
+  passwordSchema max 64, dal existsUserByEmailOrWhatsappNumber, db users.password comment,
+  otp/channels/email.channel.ts (register wording, needed to compile), env.config.ts + .env.example
+  USER_SESSION_TTL_SECONDS, platform-backend package.json (argon2), http db-error.util.ts (unwrap
+  Drizzle err.cause - fixes assertNoUniqueViolation for every caller), .gitignore, need.api.ts,
+  architecture skill.
+
+Verification
+- Typecheck clean (all packages), lint 0 errors (1 pre-existing warning in AdminAuth/auth.routes.ts),
+  tests 36/36 (14 new). Migration 0005 applied to LOCAL docker DB only - run db:migrate for Supabase.
+
+Open / next
+- Nothing reads trainerr_session yet (authenticate + /auth/me are admin-only) - wire with user login.
+- No refresh/rotation or logout for the user session yet.
+- request-otp pre-check reveals whether an email/number is registered (accepted trade-off).
+- argon2 install showed pnpm's "approve-builds" notice; it works via bundled prebuilds (tests pass).
+
+Follow-up: split into one file per endpoint
+- controllers/register.request-otp.controller.ts, controllers/register.verify.controller.ts
+- services/register.request-otp.service.ts, services/register.verify.service.ts
+- utils/already-registered.ts (shared 409), utils/user-session.ts (cookie, uses signJwt)
+- Root src/utils/jwt.ts: generic RS256 signJwt / verifyJwt (access key pair).
+- Removed register/register.service.ts and controllers/register.controller.ts.
+- Typecheck clean, lint 0 errors, tests 36/36.
+
+Follow-up: email added to the session JWT ({ userId, email, role }) and to the /verify response (RegisteredUser.email). Tests 36/36.

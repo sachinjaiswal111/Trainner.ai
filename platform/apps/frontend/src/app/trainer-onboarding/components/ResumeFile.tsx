@@ -72,18 +72,28 @@ interface FileRowProps {
   size?: number;
   status: string;
   busy?: boolean;
+  // Makes the name a link (e.g. a signed download URL that downloads on click).
+  href?: string;
   onRemove?: () => void;
+  // Button text for onRemove (default "Remove").
+  removeLabel?: string;
 }
 
 // A chosen file: icon, name, size · status, and Remove.
-export function FileRow({ name, size, status, busy, onRemove }: FileRowProps) {
+export function FileRow({ name, size, status, busy, href, onRemove, removeLabel = "Remove" }: FileRowProps) {
   return (
     <div className="flex items-center gap-3 rounded-xl border border-outline/50 bg-surface-low px-3 py-3 sm:px-4">
       <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-white text-brand">
         {busy ? <IconLoader className="size-5 animate-spin" /> : <IconFileText className="size-5" />}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-ink">{name}</p>
+        {href ? (
+          <a href={href} className="block truncate text-sm font-semibold text-brand hover:underline" title={`Download ${name}`}>
+            {name}
+          </a>
+        ) : (
+          <p className="truncate text-sm font-semibold text-ink">{name}</p>
+        )}
         <p className="text-xs text-ink-soft">{size !== undefined ? `${formatSize(size)} · ${status}` : status}</p>
       </div>
       {onRemove && (
@@ -92,11 +102,11 @@ export function FileRow({ name, size, status, busy, onRemove }: FileRowProps) {
           variant="ghost"
           size="sm"
           onClick={onRemove}
-          aria-label={`Remove ${name}`}
+          aria-label={`${removeLabel} ${name}`}
           className="shrink-0 text-ink-soft hover:text-destructive"
         >
           <IconTrash />
-          <span className="hidden sm:inline">Remove</span>
+          <span className="hidden sm:inline">{removeLabel}</span>
         </Button>
       )}
     </div>

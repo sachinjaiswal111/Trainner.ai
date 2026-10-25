@@ -9,6 +9,8 @@ import { logger } from "./logger";
 import { notFoundMiddleware } from "./middlewares/not-found.middleware";
 import { authRouter } from "./app/AdminAuth/auth.routes";
 import { trainerVerificationRouter } from "./app/trainer-verification/trainer-verification.routes";
+import { userAuthRouter } from "./app/user-auth/user-auth.routes";
+import { trainerOnboardingRouter } from "./app/trainer-onboarding/trainer-onboarding.routes";
 
 export function createApp(): Express {
   const app = express();
@@ -28,6 +30,8 @@ export function createApp(): Express {
 
   app.use("/api/v1/auth", authRouter); // unauthenticated (except /me)
   app.use("/api/v1/trainer-verification", trainerVerificationRouter); // unauthenticated, trainer-only
+  app.use("/api/v1/user/auth", userAuthRouter); // unauthenticated, trainer/buyer
+  app.use("/api/v1/trainer-onboarding", trainerOnboardingRouter); // trainer session cookie
   // register more module routers here
 
   app.use(notFoundMiddleware);

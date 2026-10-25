@@ -12,7 +12,7 @@ export interface TrainerVerificationClaims {
   // users.id of the trainer already registered with this WhatsApp number, or
   // null when there is none yet (records are only created by later steps).
   user: number | null;
-  // trainers.onboarding_status === completed. Always false when user is null.
+  // users.onboarding_step === ONBOARDING_COMPLETED_STEP (8). Always false when user is null.
   isOnboarded: boolean;
 }
 

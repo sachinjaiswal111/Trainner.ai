@@ -1,7 +1,7 @@
 import { LogoutButton } from "@/components/logout-button";
 
 // Stand-in for pages not built yet: the trainer home (onboarding finished,
-// /auth/me onboardingStep > 7) and onboarding step 3 (`embedded` = inside the
+// /user/auth/me onboardingStep > 7) and onboarding step 3 (`embedded` = inside the
 // onboarding layout, which already has the header + log out).
 export default function DummyPage({ embedded = false }: { embedded?: boolean }) {
   if (embedded) {

@@ -1,12 +1,13 @@
 import { z } from "zod";
 
-// Onboarding step 2 (Your resume): a resume file and/or pasted resume text and/or
-// a LinkedIn profile link. The first save creates the trainers row (step -> 3);
-// later saves only update. All null = skipped.
+// Onboarding step 2 (Your resume): a resume FILE (required) + an optional LinkedIn
+// profile link, saved by ONE POST /trainer-onboarding/resume-upload (the first
+// upload creates the trainers row; step -> 3). GET returns what was saved.
 
 export const RESUME_MAX_MB = 5;
-export const RESUME_FILE_EXTENSIONS = [".pdf", ".doc", ".docx", ".txt"] as const;
-export const RESUME_TEXT_MIN_LENGTH = 40;
+// PDF / Word only (user decision, 24 Oct) - the backend also checks the file CONTENT.
+export const RESUME_FILE_EXTENSIONS = [".pdf", ".doc", ".docx"] as const;
+export type ResumeFileExtension = (typeof RESUME_FILE_EXTENSIONS)[number];
 
 export const linkedinProfileUrlSchema = z
   .string()
@@ -21,16 +22,32 @@ export interface UploadedResume {
   type: string; // MIME
 }
 
-// GET + PUT /trainer-onboarding/steps/resume
-export interface ResumeStepData {
-  resume: UploadedResume | null;
-  resumeText: string | null;
+// POST /trainer-onboarding/resume-upload - multipart: `file` (required) + these
+// text fields. Validated AFTER multer parsed the body.
+export const uploadResumeDto = z.object({
+  // Optional; "" (empty form field) counts as not sent.
+  linkedinUrl: z.preprocess((v) => (v === "" ? undefined : v), linkedinProfileUrlSchema.optional()),
+});
+export type UploadResumeDto = z.infer<typeof uploadResumeDto>;
+
+// The stored resume. `downloadUrl` is a short-lived signed link that DOWNLOADS
+// the file (Content-Disposition: attachment) when opened - request it again
+// (GET) once it expired.
+export interface ResumeFile extends UploadedResume {
+  downloadUrl: string;
+  downloadUrlExpiresInSeconds: number;
+}
+
+// Response of POST resume-upload.
+export interface ResumeUploaded {
+  resume: ResumeFile;
+  // The trainer's saved LinkedIn profile (this request's, else the stored one), or null.
   linkedinUrl: string | null;
 }
 
-export const saveResumeStepDto = z.object({
-  resumeKey: z.string().min(1).nullable(), // from resume-upload
-  resumeText: z.string().trim().min(RESUME_TEXT_MIN_LENGTH).nullable(),
-  linkedinUrl: linkedinProfileUrlSchema.nullable(),
-});
-export type SaveResumeStepDto = z.infer<typeof saveResumeStepDto>;
+// Response of GET resume-upload: the same shape as the POST answer, so the FE
+// can prefill the step. resume null = nothing uploaded yet (no trainers row).
+export interface ResumeDetails {
+  resume: ResumeFile | null;
+  linkedinUrl: string | null;
+}

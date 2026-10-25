@@ -3,19 +3,33 @@ dist/
 build/
 cdk.out/
 .env
-.env.local
+.env.*
+!.env.example
 *.log
 .DS_Store
+Thumbs.db
 coverage/
+*.tsbuildinfo
+.turbo/
+.vite/
+.idea/
+*.swp
+# Python services
+.venv/
+__pycache__/
+*.pyc
 production-env
+# Multer upload temp folder (UPLOAD_TEMP_DIR) - files live there for one request only.
+apps/platform-backend/tmp/
 
 services/document-text
-# Local-only tests (kept out of the PR per mentor review). Already-tracked ones
-# must also be untracked once: git rm --cached <path>
-packages/whatsapp/src/wati.test.ts
-packages/email/src/ses.test.ts
-apps/platform-backend/src/app/trainer-verification/services/trainer-verification.test.ts
-apps/platform-backend/src/app/auth/services/auth.admin-otp.test.ts
+# Local-only tests (kept out of the PR per mentor review) - every test file, any
+# package. Already-tracked ones must also be untracked once: git rm --cached <path>
+*.test.ts
+*.test.tsx
+*.spec.ts
+*.spec.tsx
+__tests__/
 
 # Local development-only scripts
 apps/platform-backend/scripts/seed-super-admin.ts

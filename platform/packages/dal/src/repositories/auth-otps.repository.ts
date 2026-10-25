@@ -7,6 +7,16 @@ import type { AuthOtpsRow, NewAuthOtpsRow } from "../rows";
 
 const ATTRS = { "db.system": "postgresql", "db.sql.table": "auth_otps" } as const;
 
+// Serializes OTP issuing per recipient + purpose for the rest of the CURRENT
+// transaction (released automatically on commit/rollback - pass the `tx`).
+// Without it, two parallel requests both pass the cooldown check and both send.
+// Transaction-scoped, so it is safe behind a transaction-mode pooler (Supabase 6543).
+export async function lockRecipientPurpose(recipient: string, purpose: OtpPurpose, db: DbClient = getDb()): Promise<void> {
+  return withSpan("db.auth_otps.lockRecipientPurpose", async () => {
+    await db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${recipient} || '|' || ${purpose}))`);
+  }, ATTRS);
+}
+
 export async function insertOtp(values: NewAuthOtpsRow, db: DbClient = getDb()): Promise<AuthOtpsRow> {
   return withSpan("db.auth_otps.insertOtp", async () => {
     const [row] = await db.insert(authOtps).values(values).returning();

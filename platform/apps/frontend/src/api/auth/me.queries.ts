@@ -1,11 +1,11 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import type { Me } from "@trainerr/types";
-// DUMMY until the backend endpoint exists - then import from "./me.api" instead.
-import { getMe } from "@/dummyapi/auth/auth.dummy";
+// REAL backend (GET /user/auth/me, trainer/buyer session cookie).
+import { getMe } from "./me.api";
 import { meQueryKey } from "./auth.types";
 
-// GET /auth/me = THE session. The httpOnly session cookie rides along; the
+// GET /user/auth/me = THE session. The httpOnly session cookie rides along; the
 // frontend holds no token. null = not signed in (401). Route guards read it via
 // queryClient.ensureQueryData(meQuery), components via useMe().
 export const meQuery = queryOptions({

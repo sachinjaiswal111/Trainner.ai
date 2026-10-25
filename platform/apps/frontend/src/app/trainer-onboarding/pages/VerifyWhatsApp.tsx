@@ -1,17 +1,16 @@
 import { useEffect, useState, type ChangeEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { API_ERROR_CODE, OTP_LENGTH, PASSWORD_MIN_LENGTH, type SaveVerifyStepDto } from "@trainerr/types";
-import { Button, IconAlert, IconCheck, IconLoader, Input, cn, toast } from "@trainerr/ui";
+import { API_ERROR_CODE, OTP_LENGTH, PASSWORD_MIN_LENGTH, type RegisterRequestOtpDto } from "@trainerr/types";
+import { Button, IconAlert, IconBadgeCheck, IconLoader, Input, cn, toast } from "@trainerr/ui";
 import { USER_ROLE } from "@trainerr/permissions";
 import { useMe } from "@/api/auth/me.queries";
-import { useSaveVerifyStep, useVerifyStep } from "@/api/trainer-onboarding/verify-step.queries";
-import { useRequestTrainerOtp } from "@/api/trainer-verification/request-trainer-otp.queries";
-import { useVerifyTrainerOtp } from "@/api/trainer-verification/verify-trainer-otp.queries";
+import { useRequestRegisterOtp, useVerifyRegistration } from "@/api/user-auth/register.queries";
 import { OtpInput } from "@/components/OtpInput";
 import { PasswordInput } from "@/components/PasswordInput";
 import { INDIA_DIAL_CODE, formatWhatsapp, onlyMobileDigits, toE164 } from "@/lib/phone";
+import { ROUTE_PATHS } from "@/routes/route-paths";
 import { getApiErrorCode, getApiErrorMessage, getOtpCooldownSeconds } from "@/types/api.types";
 import { FormField } from "../components/FormField";
 import { OnboardingCard } from "../components/OnboardingCard";
@@ -19,52 +18,72 @@ import { BTN_PRIMARY, INPUT } from "../components/onboarding.styles";
 import { PageTitle } from "../components/PageTitle";
 import { PrivacyNote } from "../components/PrivacyNote";
 import { StepFooter } from "../components/StepFooter";
-import {
-  verifyDetailsFormSchema,
-  verifyEmailFormSchema,
-  type VerifyDetailsFormValues,
-  type VerifyEmailFormValues,
-} from "../onboarding.schemas";
+import { verifyDetailsFormSchema, type VerifyDetailsFormValues } from "../onboarding.schemas";
 import { nextOnboardingStepPath } from "../onboarding-steps";
 
 const STEP = 1;
 const EMAIL_HELP = "Used to sign in and for our team to reach you. Never shown to colleges.";
 const PASSWORD_HELP = `At least ${PASSWORD_MIN_LENGTH} characters. Log in later with your WhatsApp number + this password, or a code.`;
 
-// Onboarding step 1: (1) email + WhatsApp number + password -> code sent on WhatsApp,
-// (2) code -> verified = users row created + signed in -> email + password saved -> next step.
-// Coming back signed in shows the verified number + email (+ password only if none is set).
+// Onboarding step 1 = trainer REGISTRATION (real backend, /user/auth/register):
+// (1) email + WhatsApp number + password -> the whole form is validated and a
+// code is sent on WhatsApp, (2) code -> account created + signed in (cookie) ->
+// next step. Role is TRAINER for now. Coming back signed in (Back / stepper)
+// shows the verified number + email instead (from /user/auth/me, read-only).
 export default function VerifyWhatsappPage() {
-  const navigate = useNavigate();
   const { data: me } = useMe();
-  const verifiedNumber = me?.role === USER_ROLE.TRAINER ? me.whatsappNumber : null;
-  const saveStep = useSaveVerifyStep();
-
-  // E.164 number the code was sent to (null = not sent yet) + seconds until resend.
-  const [sentTo, setSentTo] = useState<string | null>(null);
-  const [resendAfter, setResendAfter] = useState(0);
-  // Typed before the code was sent; saved once the number is verified.
-  const [details, setDetails] = useState<{ email: string; password: string }>({ email: "", password: "" });
-
-  const saveAndContinue = async (input: SaveVerifyStepDto) => {
-    try {
-      await saveStep.mutateAsync(input);
-      const next = nextOnboardingStepPath(STEP);
-      if (next) navigate(next);
-    } catch (e) {
-      toast.error(getApiErrorMessage(e, "Could not save your details"));
-    }
-  };
-
-  if (verifiedNumber && !sentTo) {
-    return (
-      <VerifiedView
-        whatsappNumber={verifiedNumber}
-        saving={saveStep.isPending}
-        onContinue={saveAndContinue}
-      />
-    );
+  if (me?.role === USER_ROLE.TRAINER && me.whatsappNumber) {
+    return <VerifiedView whatsappNumber={me.whatsappNumber} email={me.email} />;
   }
+  return <RegistrationForm />;
+}
+
+/* ---------- signed in: already verified ---------- */
+
+function VerifiedView({ whatsappNumber, email }: { whatsappNumber: string; email: string | null }) {
+  const navigate = useNavigate();
+  const next = nextOnboardingStepPath(STEP);
+
+  return (
+    <>
+      <PageTitle title="Your account" subtitle="You're registered and signed in with this WhatsApp number." />
+      <div className="max-w-xl space-y-4">
+        <OnboardingCard>
+          <dl className="space-y-4">
+            <div>
+              <dt className="text-xs font-semibold text-ink-soft">WhatsApp number</dt>
+              <dd className="mt-1 flex flex-wrap items-center gap-2">
+                <span className="font-semibold break-words text-ink">{formatWhatsapp(whatsappNumber)}</span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  <IconBadgeCheck className="size-3.5" /> Verified
+                </span>
+              </dd>
+            </div>
+            <div className="border-t border-outline/30 pt-4">
+              <dt className="text-xs font-semibold text-ink-soft">Email address</dt>
+              <dd className="mt-1 font-semibold break-words text-ink">{email ?? "-"}</dd>
+            </div>
+          </dl>
+        </OnboardingCard>
+        <PrivacyNote>
+          Your WhatsApp number and email are only for signing in and for our team to reach you. They're never shown on
+          your profile or shared with colleges.
+        </PrivacyNote>
+      </div>
+      <StepFooter onNext={next ? () => navigate(next) : undefined} disabled={!next} />
+    </>
+  );
+}
+
+/* ---------- signed out: registration ---------- */
+
+function RegistrationForm() {
+  const navigate = useNavigate();
+  // The registration form as sent with request-otp (number in E.164); null = code not sent yet.
+  const [registration, setRegistration] = useState<RegisterRequestOtpDto | null>(null);
+  const [resendAfter, setResendAfter] = useState(0);
+  // Kept so "Change number" refills the form with what was typed.
+  const [typed, setTyped] = useState<VerifyDetailsFormValues | null>(null);
 
   return (
     <>
@@ -74,21 +93,23 @@ export default function VerifyWhatsappPage() {
       />
       <div className="max-w-xl space-y-4">
         <OnboardingCard>
-          {sentTo ? (
+          {registration ? (
             <OtpStep
-              whatsappNumber={sentTo}
+              registration={registration}
               resendAfter={resendAfter}
-              saving={saveStep.isPending}
-              onChangeNumber={() => setSentTo(null)}
-              onVerified={() => saveAndContinue(details)}
+              onChangeNumber={() => setRegistration(null)}
+              onRegistered={() => {
+                const next = nextOnboardingStepPath(STEP);
+                if (next) navigate(next);
+              }}
             />
           ) : (
             <DetailsStep
-              defaults={details}
-              onSent={(values, resendInSeconds) => {
-                setDetails({ email: values.email, password: values.password });
+              defaults={typed}
+              onSent={(values, sent, resendInSeconds) => {
+                setTyped(values);
                 setResendAfter(resendInSeconds);
-                setSentTo(toE164(values.mobile));
+                setRegistration(sent);
               }}
             />
           )}
@@ -102,30 +123,55 @@ export default function VerifyWhatsappPage() {
   );
 }
 
-/* ---------- (1) email + number ---------- */
+// 409 ALREADY_REGISTERED: the number or email has an account - nothing to
+// register, the person logs in instead.
+function AlreadyRegistered({ message }: { message: string }) {
+  return (
+    <p role="alert" className="flex flex-wrap items-center gap-1 text-xs text-destructive">
+      <IconAlert className="size-3.5 shrink-0" />
+      {message}
+      <Link to={ROUTE_PATHS.LOGIN} className="font-semibold text-brand hover:underline">
+        Log in
+      </Link>
+    </p>
+  );
+}
+
+/* ---------- (1) email + number + password ---------- */
 
 interface DetailsStepProps {
-  defaults: { email: string; password: string };
-  onSent: (values: VerifyDetailsFormValues, resendInSeconds: number) => void;
+  defaults: VerifyDetailsFormValues | null;
+  onSent: (values: VerifyDetailsFormValues, sent: RegisterRequestOtpDto, resendInSeconds: number) => void;
 }
 
 function DetailsStep({ defaults, onSent }: DetailsStepProps) {
-  const requestOtp = useRequestTrainerOtp();
+  const requestOtp = useRequestRegisterOtp();
+  const [alreadyRegistered, setAlreadyRegistered] = useState<string>();
   const form = useForm<VerifyDetailsFormValues>({
     resolver: zodResolver(verifyDetailsFormSchema),
-    defaultValues: { email: defaults.email, mobile: "", password: defaults.password },
+    defaultValues: defaults ?? { email: "", mobile: "", password: "" },
   });
   const { errors } = form.formState;
 
   const onSubmit = form.handleSubmit(async (values) => {
+    setAlreadyRegistered(undefined);
+    const registration: RegisterRequestOtpDto = {
+      whatsappNumber: toE164(values.mobile),
+      email: values.email,
+      password: values.password,
+      role: USER_ROLE.TRAINER,
+    };
     try {
-      const res = await requestOtp.mutateAsync({ whatsappNumber: toE164(values.mobile) });
+      const res = await requestOtp.mutateAsync(registration);
       toast.success(res.message);
-      onSent(values, res.data.resendAvailableInSeconds);
+      onSent(values, registration, res.data.resendAvailableInSeconds);
     } catch (e) {
+      if (getApiErrorCode(e) === API_ERROR_CODE.ALREADY_REGISTERED) {
+        return setAlreadyRegistered(getApiErrorMessage(e, "This email or WhatsApp number is already registered."));
+      }
       // A code was already sent recently and is still valid - let them enter it.
       const wait = getOtpCooldownSeconds(e);
-      if (wait !== undefined) return onSent(values, wait);
+      if (wait !== undefined) return onSent(values, registration, wait);
       form.setError("mobile", { message: getApiErrorMessage(e, "Could not send the code") });
     }
   });
@@ -174,6 +220,7 @@ function DetailsStep({ defaults, onSent }: DetailsStepProps) {
           {...form.register("password")}
         />
       </FormField>
+      {alreadyRegistered && <AlreadyRegistered message={alreadyRegistered} />}
       <Button type="submit" disabled={requestOtp.isPending} className={cn(BTN_PRIMARY, "w-full")}>
         {requestOtp.isPending && <IconLoader className="animate-spin" />} Send code on WhatsApp
       </Button>
@@ -184,20 +231,20 @@ function DetailsStep({ defaults, onSent }: DetailsStepProps) {
 /* ---------- (2) code ---------- */
 
 interface OtpStepProps {
-  whatsappNumber: string;
+  registration: RegisterRequestOtpDto;
   resendAfter: number;
-  saving: boolean;
   onChangeNumber: () => void;
-  onVerified: () => void;
+  onRegistered: () => void;
 }
 
-function OtpStep({ whatsappNumber, resendAfter, saving, onChangeNumber, onVerified }: OtpStepProps) {
-  const requestOtp = useRequestTrainerOtp();
-  const verifyOtp = useVerifyTrainerOtp();
+function OtpStep({ registration, resendAfter, onChangeNumber, onRegistered }: OtpStepProps) {
+  const requestOtp = useRequestRegisterOtp();
+  const verify = useVerifyRegistration();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string>();
+  const [alreadyRegistered, setAlreadyRegistered] = useState<string>();
   const [resendIn, setResendIn] = useState(resendAfter);
-  const busy = verifyOtp.isPending || saving;
+  const busy = verify.isPending;
 
   // Resend countdown (the backend enforces the real cooldown).
   useEffect(() => {
@@ -206,15 +253,19 @@ function OtpStep({ whatsappNumber, resendAfter, saving, onChangeNumber, onVerifi
     return () => clearTimeout(id);
   }, [resendIn]);
 
-  const verify = async (otp: string) => {
+  const submit = async (otp: string) => {
     if (busy || otp.length !== OTP_LENGTH) return;
     setError(undefined);
     try {
-      await verifyOtp.mutateAsync({ whatsappNumber, otp }); // signs the trainer in
+      await verify.mutateAsync({ ...registration, code: otp }); // creates the account + signs in
       toast.success("WhatsApp verified");
-      onVerified();
+      onRegistered();
     } catch (e) {
       const errorCode = getApiErrorCode(e);
+      // Registered meanwhile (the code is used up) - log in instead.
+      if (errorCode === API_ERROR_CODE.ALREADY_REGISTERED) {
+        return setAlreadyRegistered(getApiErrorMessage(e, "This email or WhatsApp number is already registered."));
+      }
       if (errorCode === API_ERROR_CODE.OTP_EXPIRED || errorCode === API_ERROR_CODE.OTP_TOO_MANY_ATTEMPTS) setCode("");
       setError(getApiErrorMessage(e, "Could not verify the code"));
     }
@@ -222,7 +273,7 @@ function OtpStep({ whatsappNumber, resendAfter, saving, onChangeNumber, onVerifi
 
   const resend = async () => {
     try {
-      const res = await requestOtp.mutateAsync({ whatsappNumber });
+      const res = await requestOtp.mutateAsync(registration);
       toast.success(res.message);
       setCode("");
       setError(undefined);
@@ -238,8 +289,8 @@ function OtpStep({ whatsappNumber, resendAfter, saving, onChangeNumber, onVerifi
     <div className="space-y-4">
       <div>
         <p className="text-sm text-ink">
-          Enter the {OTP_LENGTH}-digit code sent to <span className="font-semibold">{formatWhatsapp(whatsappNumber)}</span>{" "}
-          on WhatsApp
+          Enter the {OTP_LENGTH}-digit code sent to{" "}
+          <span className="font-semibold">{formatWhatsapp(registration.whatsappNumber)}</span> on WhatsApp
         </p>
         <button
           type="button"
@@ -255,12 +306,12 @@ function OtpStep({ whatsappNumber, resendAfter, saving, onChangeNumber, onVerifi
         value={code}
         autoFocus
         invalid={!!error}
-        disabled={busy}
+        disabled={busy || !!alreadyRegistered}
         onChange={(v) => {
           setCode(v);
           setError(undefined);
         }}
-        onComplete={verify}
+        onComplete={submit}
       />
       {error && (
         <p role="alert" className="flex items-center gap-1 text-xs text-destructive">
@@ -268,12 +319,13 @@ function OtpStep({ whatsappNumber, resendAfter, saving, onChangeNumber, onVerifi
           {error}
         </p>
       )}
+      {alreadyRegistered && <AlreadyRegistered message={alreadyRegistered} />}
 
       <div className="flex flex-wrap items-center gap-3">
         <Button
           type="button"
-          onClick={() => verify(code)}
-          disabled={busy || code.length !== OTP_LENGTH}
+          onClick={() => submit(code)}
+          disabled={busy || !!alreadyRegistered || code.length !== OTP_LENGTH}
           className={BTN_PRIMARY}
         >
           {busy && <IconLoader className="animate-spin" />} Verify
@@ -292,84 +344,5 @@ function OtpStep({ whatsappNumber, resendAfter, saving, onChangeNumber, onVerifi
         )}
       </div>
     </div>
-  );
-}
-
-/* ---------- (3) already verified ---------- */
-
-interface VerifiedViewProps {
-  whatsappNumber: string;
-  saving: boolean;
-  onContinue: (input: SaveVerifyStepDto) => void;
-}
-
-function VerifiedView({ whatsappNumber, saving, onContinue }: VerifiedViewProps) {
-  const { data: saved } = useVerifyStep(true); // this step's saved data
-  const savedEmail = saved?.email;
-  const needsPassword = saved ? !saved.hasPassword : false;
-  const form = useForm<VerifyEmailFormValues>({ resolver: zodResolver(verifyEmailFormSchema), defaultValues: { email: "" } });
-  const { errors } = form.formState;
-
-  // Prefill from the saved step (don't clobber what they've typed).
-  useEffect(() => {
-    if (savedEmail && !form.getValues("email")) form.reset({ email: savedEmail });
-  }, [savedEmail, form]);
-
-  return (
-    <>
-      <PageTitle title="WhatsApp verified" subtitle="You're signed in with this number. Add your email to continue." />
-      <OnboardingCard className="max-w-xl">
-        <div className="flex items-center gap-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-            <IconCheck className="size-5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold break-words text-ink">{formatWhatsapp(whatsappNumber)}</p>
-            <p className="text-sm text-ink-soft">Verified · used only to sign you in and for our team to reach you</p>
-          </div>
-        </div>
-        <form
-          id="verify-email-form"
-          noValidate
-          onSubmit={form.handleSubmit((values) => {
-            if (needsPassword && !values.password) {
-              return form.setError("password", { message: "Create a password to continue" });
-            }
-            onContinue({ email: values.email, password: needsPassword ? values.password : undefined });
-          })}
-          className="mt-5 border-t border-outline/30 pt-4"
-        >
-          <FormField htmlFor="email" label="Email address *" help={EMAIL_HELP} error={errors.email?.message}>
-            <Input
-              id="email"
-              type="email"
-              autoComplete="email"
-              placeholder="you@example.com"
-              aria-invalid={!!errors.email}
-              className={INPUT}
-              {...form.register("email")}
-            />
-          </FormField>
-          {needsPassword && (
-            <FormField
-              htmlFor="password"
-              label="Create a password *"
-              help={PASSWORD_HELP}
-              error={errors.password?.message}
-              className="mt-4"
-            >
-              <PasswordInput
-                id="password"
-                autoComplete="new-password"
-                aria-invalid={!!errors.password}
-                className={INPUT}
-                {...form.register("password", { setValueAs: (v: string) => v || undefined })}
-              />
-            </FormField>
-          )}
-        </form>
-      </OnboardingCard>
-      <StepFooter nextForm="verify-email-form" loading={saving} />
-    </>
   );
 }

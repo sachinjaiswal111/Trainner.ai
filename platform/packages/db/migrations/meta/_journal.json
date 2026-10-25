@@ -22,6 +22,41 @@
       "when": 1791007245464,
       "tag": "0002_admin_email_otp_plaintext_and_onboarding_progress",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1792821470722,
+      "tag": "0003_users_whatsapp_number_and_onboarding_step",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1792826865164,
+      "tag": "0004_one_active_otp",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1792831008544,
+      "tag": "0005_register_otp_purpose",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1792834582416,
+      "tag": "0006_user_login_otp_purpose",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1792840066120,
+      "tag": "0007_trainer_onboarding_defaults",
+      "breakpoints": true
     }
   ]
 }

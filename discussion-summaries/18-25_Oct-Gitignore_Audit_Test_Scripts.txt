@@ -1,0 +1,23 @@
+Gitignore audit + local-only tests (25 Oct)
+
+Audit findings
+- Correctly ignored: real .env files, dist/, node_modules/, apps/platform-backend/tmp/, local test files,
+  seed-super-admin.ts, prompt-logs.txt. No secrets tracked.
+- Problem: platform/services/document-text/.venv/ (1,738 files) is tracked although ignored. Fix for the
+  user to run: git rm -r --cached platform/services/document-text
+- Gaps (now applied): .venv/ __pycache__/ *.pyc, .env.* + !.env.example,
+  *.tsbuildinfo .turbo/ .vite/, Thumbs.db, .idea/, .claude/settings.local.json, root .env.
+- Stray platform/package-lock.json (npm lockfile in pnpm repo).
+
+Implemented
+- platform/.gitignore: replaced the per-file test list with globs (*.test.ts(x), *.spec.ts(x),
+  __tests__/) so every current and future test file stays local. Verified: all 8 test files ignored,
+  none tracked.
+- "test": "vitest run" package.json scripts were briefly removed, then restored at the user's request
+  (user wanted the tests kept locally, only excluded from git).
+- Architecture skill updated to describe the glob rule.
+- Kept tracked scripts: packages/db/scripts/seed.ts (required vocab seed), generate-keypair.ts (JWT keys).
+- Added missing patterns. platform/.gitignore: .env.* + !.env.example (replaces .env.local), Thumbs.db,
+  *.tsbuildinfo, .turbo/, .vite/, .idea/, *.swp, .venv/, __pycache__/, *.pyc. Root .gitignore: Thumbs.db,
+  .env, .env.* + !.env.example, .idea/, .venv/, __pycache__/, .claude/settings.local.json.
+  Verified: .env.example files and .claude/settings.json stay tracked; no other tracked file newly ignored.

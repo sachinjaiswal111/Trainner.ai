@@ -14,7 +14,7 @@ export interface AdminAuthRecord {
   userId: number;
   name: string;
   email: string;
-  phone: string | null;
+  whatsappNumber: string | null;
   role: AdminRole;
   tokenVersion: number;
 }
@@ -24,7 +24,7 @@ const authRecordColumns = {
   userId: users.id,
   name: admins.name,
   email: admins.email,
-  phone: users.phone,
+  whatsappNumber: users.whatsappNumber,
   role: adminRoles.name,
   tokenVersion: users.tokenVersion,
 };

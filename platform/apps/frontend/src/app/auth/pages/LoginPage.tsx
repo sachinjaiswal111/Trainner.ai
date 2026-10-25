@@ -222,7 +222,7 @@ function OtpForm({ mobile, onMobile, onSignedIn }: ModeFormProps) {
     if (!sentTo || login.isPending || otp.length !== OTP_LENGTH) return;
     setError(undefined);
     try {
-      onSignedIn(await login.mutateAsync({ whatsappNumber: sentTo, otp }));
+      onSignedIn(await login.mutateAsync({ whatsappNumber: sentTo, code: otp }));
     } catch (e) {
       const errorCode = getApiErrorCode(e);
       if (errorCode === API_ERROR_CODE.OTP_EXPIRED || errorCode === API_ERROR_CODE.OTP_TOO_MANY_ATTEMPTS) setCode("");

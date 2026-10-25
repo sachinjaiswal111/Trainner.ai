@@ -1,0 +1,28 @@
+requestOtp hardening: normalization, void-failure, cooldown race (24 Oct)
+
+Asked (pasted review, 3 fixes only)
+1. Normalize recipients in the validation layer, shared by request + verify routes.
+2. A failing consumeOtp in the delivery-failure catch must not replace the channel 503.
+3. Fix the cooldown race: advisory lock + check inside the transaction, send outside; migration
+   voiding duplicates + partial unique index one_active_otp.
+
+Done
+- @trainerr/types: common/recipient.ts (normalizeEmail, normalizePhone with libphonenumber-js, region
+  IN, E.164); emailSchema/phoneSchema use them (all OTP request/verify DTOs already use these schemas).
+  libphonenumber-js added to @trainerr/types.
+- @trainerr/dal: authOtpsRepository.lockRecipientPurpose (pg_advisory_xact_lock). findLatestUnconsumedOtp
+  already had the optional tx param - nothing to add.
+- @trainerr/db: uniqueIndex one_active_otp in auth-otps.ts; migration 0004_one_active_otp.sql (void older
+  duplicates, keep newest by created_at/id, then CREATE UNIQUE INDEX). No drift.
+- PB otp.request.service.ts: lock -> cooldown -> void+insert in one tx; send outside; consumeOtp in its
+  own try/catch logging only { otpId }. Return shapes / error codes unchanged.
+- Tests (local-only, gitignored): normalization variants (phone + email, both request and verify DTOs),
+  sender+consumeOtp both failing -> 503 EMAIL_DELIVERY_FAILED + { otpId } log, 10 parallel -> 1 sent /
+  9 cooldown. The race test injects a 100ms delay after the cooldown read; verified it FAILS with the
+  lock removed (23505 one_active_otp) and passes with it. 22/22 pass.
+- Migration 0004 applied to LOCAL docker DB only. Supabase: pending user approval.
+
+Notes
+- Old AdminAuth/trainer request services have no lock: concurrent duplicates there now get 23505 (500)
+  instead of two active codes, until they switch to requestOtp.
+- Phone inputs like "9876543210" are now accepted and normalized by existing routes (more lenient).

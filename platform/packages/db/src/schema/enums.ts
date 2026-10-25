@@ -6,7 +6,6 @@ import {
   GENDER,
   LANGUAGE_PROFICIENCY,
   ONBOARDING_PATH,
-  ONBOARDING_STATUS,
   OTP_PURPOSE,
   ROLE_CATEGORY,
   enumValues,
@@ -18,7 +17,6 @@ import {
 export const accountStatusEnum = pgEnum("account_status", enumValues(ACCOUNT_STATUS));
 export const genderEnum = pgEnum("gender", enumValues(GENDER));
 export const onboardingPathEnum = pgEnum("onboarding_path", enumValues(ONBOARDING_PATH));
-export const onboardingStatusEnum = pgEnum("onboarding_status", enumValues(ONBOARDING_STATUS));
 export const applicationStatusEnum = pgEnum("application_status", enumValues(APPLICATION_STATUS));
 export const languageProficiencyEnum = pgEnum("language_proficiency", enumValues(LANGUAGE_PROFICIENCY));
 export const roleCategoryEnum = pgEnum("role_category", enumValues(ROLE_CATEGORY));

@@ -1,4 +1,5 @@
-import { index, integer, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { index, integer, pgTable, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt } from "./_columns";
 import { otpPurposeEnum } from "./enums";
 
@@ -20,5 +21,10 @@ export const authOtps = pgTable(
     consumedAt: timestamp("consumed_at", { withTimezone: true }),
     ...createdAt(),
   },
-  (t) => [index("idx_auth_otps_recipient_purpose_created_at").on(t.recipient, t.purpose, t.createdAt)],
+  (t) => [
+    index("idx_auth_otps_recipient_purpose_created_at").on(t.recipient, t.purpose, t.createdAt),
+    // DB-level guarantee of "only the newest code is valid": at most one
+    // unconsumed code per recipient + purpose, even if app-level locking is bypassed.
+    uniqueIndex("one_active_otp").on(t.recipient, t.purpose).where(sql`${t.consumedAt} IS NULL`),
+  ],
 );

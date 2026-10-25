@@ -8,7 +8,7 @@ export function serializeAdminMe(admin: AdminAuthRecord): AdminMe {
     adminId: admin.adminId,
     name: admin.name,
     email: admin.email,
-    phone: admin.phone ?? "",
+    phone: admin.whatsappNumber ?? "",
     role: admin.role,
   };
 }

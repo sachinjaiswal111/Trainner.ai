@@ -25,7 +25,8 @@ services:
     ports:
       - "4566:4566"
     environment:
-      - SERVICES=sqs
+      # s3 = local stand-in for the uploads bucket (switch to real S3 via .env only).
+      - SERVICES=sqs,s3
     volumes:
       - "./scripts/localstack-init:/etc/localstack/init/ready.d"
 

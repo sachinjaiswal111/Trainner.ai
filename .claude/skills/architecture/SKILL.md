@@ -14,7 +14,13 @@ flag the conflict. (placeholders: `<scope>` = `trainerr`).
 - docker-compose: project name pinned to `trainerr` (the folder is called `platform`, which
   collided with another local project's compose stack and destroyed its container once).
   Services: `postgres:16` on **host port 5433** (a native Postgres owns 5432 on the dev
-  machine) and `localstack:3` (SQS) on 4566. Init script creates `trainer-events-queue` + `trainer-events-dlq`.
+  machine) and `localstack:3` (`SERVICES=sqs,s3`) on 4566. Init scripts (`scripts/localstack-init/`) create
+  `trainer-events-queue` + `trainer-events-dlq` and the S3 bucket `trainerr-uploads`. LocalStack keeps no
+  data across restarts (bucket recreated, files gone). The `.sh` scripts MUST have LF endings - with
+  `core.autocrlf=true` a CRLF checkout makes LocalStack fail with "No such file or directory".
+- Dev database = **Supabase** (user decision, 24 Oct): every `.env` `DATABASE_URL` (PB, SSLW, packages/db)
+  points to the shared Supabase Postgres (transaction pooler, port 6543), so `db:migrate`/`db:seed` act on it
+  directly. The docker `postgres` service is optional (local fallback only).
 
 | App | Package | Port |
 |---|---|---|
@@ -45,6 +51,8 @@ No gateway app. "SQS" in product-idea.txt = queue infra, not an app.
 | sqs | thin SQS wrapper | PB (producer), SSLW |
 | crypto | safeEqual, generateNumericCode, signing | PB |
 | whatsapp | provider-agnostic `WhatsAppSender` (`sendOtp` resolves only when the provider accepted, else throws `WhatsAppDeliveryError`); drivers `console` (dev only, logs "NOT SENT", refuses production) and `wati` (see Trainer WhatsApp verification) | PB |
+| file-upload | ALL multer config: `createFileUploader({ tempDir, fieldName, maxBytes, allowedExtensions, fileName })` (disk storage to a temp folder, 1 file, size/field limits, extension filter, utf8 names; client errors -> `FileUploadError`), `sanitizeFileName`, `detectFileKind` (magic bytes: pdf / docx(zip) / doc(OLE)), `removeTempFile`. multer v2. No HTTP/S3 knowledge | PB |
+| s3 | `createS3Storage({ bucket, region, endpoint?, credentials? })` -> `FileStorage { upload (stream, overwrites same key), delete, getDownloadUrl(key, fileName, ttl) }` (presigned GET with `Content-Disposition: attachment`). `forcePathStyle` when `endpoint` is set (LocalStack). Errors -> `S3StorageError` (SDK error name only) | PB |
 | email | provider-agnostic `EmailSender` (`send({ to, subject, text, html? })` resolves only when the provider accepted, else throws `EmailDeliveryError`); knows nothing about OTPs. Drivers `console` (dev only, logs "NOT SENT", refuses production) and `ses` (AWS SESv2 `SendEmail`, `@aws-sdk/client-sesv2`, same v3 line as client-sqs) | PB |
 | ui | shadcn primitives (button, input, label, card, sonner) + icon/toast/date/clipboard wrappers | FE |
 
@@ -80,6 +88,11 @@ Only `@trainerr/dal` imports `@trainerr/db`. Repos: every fn wrapped in
   `password_set`/`password_reset` purposes with `admin_login` and deleted outstanding OTP rows.
 - `users.trainer_account_status` / `buyer_account_status` are nullable.
 
+### Deviations from schema.js (onboarding; migration `0007`, schema.js updated to match)
+- `trainers.first_name` is NULLABLE (the trainers row is created at resume upload, before a name exists).
+- `trainers.onboarding_path` DEFAULT `self_serve`, `trainers.application_status` DEFAULT `submitted`.
+- `enum_profile_link_type` seeded with `linkedin` (`PROFILE_LINK_TYPE` in `@trainerr/enums`, `db:seed`).
+
 ## Auth (admin-only for now)
 - Admin sign-in = `admins.email` + an OTP emailed to it. No admin password login (the old phone +
   password and `/password/set` flows were removed). `users.password` stays in the schema for future user login.
@@ -97,8 +110,7 @@ Only `@trainerr/dal` imports `@trainerr/db`. Repos: every fn wrapped in
   unset = AWS default credential chain). SES request timeout 10s (SDK retries transient errors on the
   same send - still one OTP per request). SES driver unit-tested with a mocked client only; NEVER
   tested against a real SES account / verified sender.
-- Future user (trainer/buyer) login - NOT implemented: password OR email OTP, both issuing the same
-  access/refresh token mechanism. Blocked on user/trainer account creation (later onboarding steps).
+- User (trainer/buyer) registration + login live in `app/user-auth/` - see "User registration + login".
 - Tokens: access RS256 (payload `{ userId, adminId, role }`, 15 min), refresh HS256 with
   tokenVersion (7 days) sent ONLY as httpOnly cookie `trainerr_rt`, Path `/api/v1/auth`
   (dev: SameSite=Lax; prod: SameSite=None + Secure). `/refresh` rotates both.
@@ -141,16 +153,17 @@ records are created, nothing is persisted beyond `auth_otps`.
   `{ whatsappNumber, user, isOnboarded, purpose: "trainer_whatsapp_verified" }` signed with
   `TRAINER_VERIFICATION_SECRET` (≠ admin secrets; admin access tokens are RS256 + `{ userId, adminId, role }`),
   TTL `TRAINER_VERIFICATION_TOKEN_TTL_SECONDS` (default 1800). After a successful verify the PB looks up
-  `trainers.whatsapp_number`: found -> `user` = trainers.user_id, `isOnboarded` = onboarding_status
-  === completed; not found -> `user: null, isOnboarded: false`. Nothing is created.
+  `users.whatsapp_number` (`usersRepository.findUserOnboardingByWhatsappNumber`): a TRAINER user found ->
+  `user` = users.id, `isOnboarded` = `isOnboardingCompleted(users.onboarding_step)`; not found (or not a
+  trainer) -> `user: null, isOnboarded: false`. Nothing is created.
   `verifyTrainerVerificationToken(token)` returns `{ whatsappNumber, user, isOnboarded }` or throws (bad
   signature, expired, wrong purpose, malformed claims). NOT yet consumed by any endpoint - the next
-  onboarding step must call it and handle `user: null` (= create the users + trainers rows with
-  `whatsapp_number` = the verified number). The claims are not in the HTTP response.
+  onboarding step must call it and handle `user: null` (= create the users row with
+  `users.whatsapp_number` = the verified number). The claims are not in the HTTP response.
 - FE: `/trainer/onboarding` = layout `app/trainer-onboarding/Onboarding.tsx` (sticky `OnboardingHeader`
   + `OnboardingProgress` stepper, 7 steps; compact bar below md) with one child route per BUILT step:
   `/verify-whatsapp` (1) → `/resume-upload` (2) → `/review` (3, DummyPage). Steps live in `onboarding-steps.ts`
-  (`step` = trainers.current_onboarding_step; `path` undefined = not built yet). The index route and
+  (`step` = users.onboarding_step; `path` undefined = not built yet). The index route and
   async `requireOnboardingStep(n)` guard read the draft's `currentOnboardingStep` via the query cache.
   Step pages compose `components/` (PageTitle, OnboardingCard, FormField, StepFooter, OtpInput) with
   the brand tokens in globals.css (`brand`, `ink`, `surface*`, `outline`, `shadow-premium`).
@@ -162,8 +175,7 @@ records are created, nothing is persisted beyond `auth_otps`.
   own GET, so going back shows what was given. Saving moves the step forward, never back, then
   reloads `/auth/me`. Contracts in `@trainerr/types` (`verify-step.dto.ts`, `resume-step.dto.ts`).
   Data model (user decision, 09 Oct): step 1 creates the USERS row; the FIRST step-2 save creates the
-  TRAINERS row (trainers.user_id). `/auth/me` onboardingStep: trainers row -> its step, else email
-  saved ? 2 : 1.
+  TRAINERS row (trainers.user_id). `/auth/me` onboardingStep = `users.onboarding_step` (no derivation).
 - Step 2 (`pages/ResumeUpload.tsx`): file (uploaded on select via `POST /trainer-onboarding/resume-upload`,
   multipart) and/or pasted text (>= 40 chars) and/or LinkedIn link; "Build my profile" or "Skip"
   (only while nothing is saved) -> PUT -> step 3 = `/trainer/onboarding/review`, which renders the
@@ -175,20 +187,25 @@ records are created, nothing is persisted beyond `auth_otps`.
   Env when `WHATSAPP_DRIVER=wati`: WATI_API_ENDPOINT, WATI_ACCESS_TOKEN, WATI_OTP_TEMPLATE_NAME,
   WATI_OTP_TEMPLATE_PARAM_NAME (required), WATI_BROADCAST_NAME (default trainerr_otp).
   Built from WATI's public docs; NEVER tested against a real WATI account. Only trainer OTPs use it now.
-- Tests are LOCAL-ONLY (mentor: keep out of the PR), listed in `platform/.gitignore`: PB
-  `trainer-verification.test.ts` + `auth.admin-otp.test.ts` (fake in-memory repo), `@trainerr/whatsapp`
-  `wati.test.ts` (`fetch` mocked), `@trainerr/email` `ses.test.ts` (SES client mocked). Run with
-  `pnpm --filter <pkg> test`; a fresh clone has none, so those `test` scripts find no files.
+- Tests are LOCAL-ONLY (mentor: keep out of the PR), ignored by glob in `platform/.gitignore`
+  (`*.test.ts(x)`, `*.spec.ts(x)`, `__tests__/`): PB `trainer-verification.test.ts` +
+  `auth.admin-otp.test.ts` (fake in-memory repo), `@trainerr/whatsapp` `wati.test.ts` (`fetch` mocked),
+  `@trainerr/email` `ses.test.ts` (SES client mocked). Run with `pnpm --filter <pkg> test`; a fresh
+  clone has none, so those `test` scripts find no files.
 - Dev gotcha: Vite pre-bundles `@trainerr/types` (bucket 1). After rebuilding it, restart
   `vite` with `--force` or a running dev server keeps serving the stale copy.
 
-## Trainer onboarding progress
-- `trainers.onboarding_status` (`not_started`|`in_progress`|`completed`, default not_started) +
-  `trainers.current_onboarding_step` (smallint 1-7, default 1, `chk_trainers_current_onboarding_step`),
-  migration `0002`. `current_onboarding_step` is the ONLY stored progress; schema.js's
-  `last_completed_step` was removed (mentor: derivable). `getLastCompletedOnboardingStep` in
-  `@trainerr/types`: not_started -> 0, in_progress -> step - 1, completed -> 7 (the step stays at 7, no
-  out-of-range sentinel). Resuming = continue at `current_onboarding_step`. Nothing writes these yet.
+## Onboarding progress + WhatsApp number (user decision, 24 Oct; migration `0003`, schema.js updated)
+- `users.onboarding_step` (smallint NOT NULL default 1, `chk_users_onboarding_step` 1-8) is the ONLY
+  stored progress, on EVERY user: 1..7 = step to resume, 8 = completed. No status column - the FE
+  decides from the number. `@trainerr/types`: `ONBOARDING_FIRST_STEP` (1), `ONBOARDING_STEP_COUNT` (7),
+  `ONBOARDING_COMPLETED_STEP` (8), `isOnboardingCompleted(step)`. Nothing writes it yet.
+- Removed: `trainers.onboarding_status` (+ `onboarding_status` pgEnum, `ONBOARDING_STATUS` in
+  `@trainerr/enums`, `getLastCompletedOnboardingStep`), `trainers.current_onboarding_step`,
+  `trainers.whatsapp_number`, `trainers.whatsapp_same_as_phone`.
+- `users.phone` renamed to `users.whatsapp_number` (`uq_users_whatsapp_number`, E.164) - the user's
+  only number. `AdminMe.phone` (API contract) is unchanged and maps from it. `users.phone_verified_at`
+  kept its name.
 
 ## Distributed tracing
 `initTracing()` runs first in `src/instrumentation.ts` (PB), `src/local/instrumentation.ts`
@@ -200,10 +217,120 @@ No OTLP endpoint → spans print to stdout. PB's `publishTrainerEvent` injects t
 src/ instrumentation.ts server.ts app.ts config/env.config.ts logger/
      middlewares/ (authenticate, require-role, not-found, verify-service-communication-secret)
      utils/ (whatsapp.ts + email.ts singletons, trainer-events.ts SQS producer - unused until trainer CRUD)
-     app/<module>/ <module>.routes.ts dto/ controllers/ services/ utils/  (modules: auth, trainer-verification)
-scripts/ generate-keypair.ts seed-super-admin.ts
+     otp/ (shared OTP core, no routes - see below)
+     app/<module>/ <module>.routes.ts dto/ controllers/ services/ utils/  (modules: AdminAuth, trainer-verification)
+scripts/ generate-keypair.ts seed-super-admin.ts (seed-super-admin.ts is LOCAL-ONLY - gitignored, absent in a fresh clone)
 ```
 Routes wire paths only; controllers shape req/res (and cookies); services are framework-agnostic.
+
+### Shared OTP module `src/otp/` (user decision, 24 Oct)
+One security core for every OTP use case (admin login, user login, password reset, trainer verify);
+features keep their own rules (who may get a code, what success means). Import from `src/otp` only.
+- `otp.types.ts` - `OTP_CHANNEL` (email | whatsapp), `OtpSender`, `RequestOtpInput/Result`, `VerifyOtpInput`.
+- `otp.request.service.ts` `requestOtp({ recipient, channel, purpose })`: ONE tx =
+  `authOtpsRepository.lockRecipientPurpose` (`pg_advisory_xact_lock(hashtext(recipient||'|'||purpose))`)
+  -> cooldown check (via tx) -> RETURNS `{ status: "cooldown", retryAfterSeconds }` (caller picks silent
+  200 vs 429), else void old + insert. Send runs OUTSIDE the tx -> on failure void code (own try/catch,
+  logs only `{ otpId }`) + ALWAYS the channel 503 EMAIL_/WHATSAPP_DELIVERY_FAILED; else `{ status: "sent", ... }`.
+  Never checks who the recipient is.
+- DB guarantee: migration `0004` partial unique index `one_active_otp` on auth_otps (recipient, purpose)
+  WHERE consumed_at IS NULL (after voiding older duplicates). The OLD AdminAuth/trainer request services
+  have no lock: a concurrent duplicate request there now fails with 23505 (500) instead of creating a
+  second active code - goes away once they switch to requestOtp.
+- Recipient normalization lives in the DTO layer (`@trainerr/types` `common/recipient.ts`):
+  `normalizeEmail` (trim + lowercase) behind `emailSchema`; `normalizePhone` (libphonenumber-js, default
+  region IN, invalid rejected, outputs E.164) behind `phoneSchema` - so request and verify produce the same
+  auth_otps key. Note: libphonenumber-js is a dependency of `@trainerr/types` (also bundled in the FE).
+- Tests (local-only, gitignored, need local docker Postgres - `OTP_TEST_DATABASE_URL` overrides, never
+  shared Supabase): `src/otp/recipient-normalization.test.ts`, `src/otp/otp.request.service.test.ts`.
+- `otp.verify.service.ts` `verifyOtp({ recipient, purpose, code })`: latest unconsumed (purpose-filtered)
+  -> OTP_EXPIRED -> reserveOtpAttempt BEFORE compare -> safeEqual -> conditional consume. Void on success.
+- `channels/` email.channel.ts (wording per purpose, `Record<OtpPurpose>`), whatsapp.channel.ts (template,
+  code only), index.ts (`otpSenders: Record<OtpChannel, OtpSender>`, NOT exported from the module).
+  NO provider/config logic: console/SES/WATI drivers + config stay in `@trainerr/email` /
+  `@trainerr/whatsapp`, built once from .env in `utils/email.ts` / `utils/whatsapp.ts`.
+- NOT wired into any API yet: AdminAuth + trainer-verification services still have their own copies
+  (to be switched over, then `AdminAuth/utils/admin-otp-email.ts` deleted).
+
+## User registration + login (user decision, 24 Oct; migrations `0005`, `0006`)
+PB module `app/user-auth/` mounted at `/api/v1/user/auth` (public): `user-auth.routes.ts` mounts one
+self-contained folder per flow: `register/` and `login/`, each = `<flow>.routes.ts`, `<flow>.dto.ts`,
+`<flow>.test.ts`, `controllers/` and `services/` with ONE FILE PER endpoint (register: `request-otp`,
+`verify`; login: `password`, `request-otp`, `verify-otp`, e.g. `login/controllers/login.password.controller.ts`,
+`login/services/login.password.service.ts`). Shared across flows: `user-auth/utils/` (`user-session.ts`
+cookie, `already-registered.ts` 409, `user-account.ts` role + status).
+Generic RS256 `signJwt`/`verifyJwt` (access key pair) live in ROOT `src/utils/jwt.ts`. Contracts in
+`@trainerr/types` `auth/user-register.dto.ts` + `auth/user-login.dto.ts`.
+- OTP is WhatsApp ONLY (recipient = E.164 number), purpose `register` (`OTP_PURPOSE.REGISTER`), both
+  hardcoded. Uses the shared `src/otp` `requestOtp`/`verifyOtp` (first callers).
+- `POST /register/request-otp { whatsappNumber, email, password (8-64), role: TRAINER|BUYER }` - the FULL
+  form is validated first (nothing sent on 400) -> email or number already registered = 409
+  `ALREADY_REGISTERED` (deliberate pre-check `existsUserByEmailOrWhatsappNumber`; reveals registration,
+  user accepted) -> cooldown 429 `OTP_RESEND_COOLDOWN` -> send.
+- `POST /register/verify` same body + `code` - validated BEFORE verifyOtp (bad body never burns the code)
+  -> verifyOtp -> argon2id hash (`argon2` pkg) -> insert users (is_trainer/is_buyer + matching
+  account status active from role, phone_verified_at = now, onboarding_step = column default 1).
+  uq_users_email / uq_users_whatsapp_number violation -> 409 ALREADY_REGISTERED (the real guarantee).
+- Session = httpOnly cookie `trainerr_session` ONLY (never in the body): RS256 JWT
+  `{ userId, email, whatsappNumber, role, onboardingStep }` (= `UserMe` in `@trainerr/types`, snapshot at sign-in;
+  onboardingStep is in the token (user decision, NOT read from the DB): every endpoint that moves the step
+  RE-ISSUES the cookie - today only resume upload (`advanceOnboardingStep` returns the resulting step))
+  signed with JWT_ACCESS_PRIVATE_KEY, TTL `USER_SESSION_TTL_SECONDS` (7d), Path `/`, same SameSite/Secure
+  rules as the admin refresh cookie. No refresh token / logout yet. Every user sign-in answers
+  `UserSessionInfo { userId, email, whatsappNumber, role, onboardingStep }` (was RegisteredUser);
+  `setUserSessionCookie` signs only the UserMe fields.
+- `src/middlewares/authenticate-user.middleware.ts` `authenticateUser` (user counterpart of admin
+  `authenticate`): no cookie -> 401 AUTH_REQUIRED; bad signature / expired / wrong claim shape (Zod in
+  `utils/user-session.ts verifyUserSessionToken`, so admin-shaped tokens from the same key pair fail) ->
+  clears the cookie + 401 AUTH_TOKEN_INVALID; else `req.userSession` (UserMe). No DB call.
+- `GET /user/auth/me` (defined inline in `user-auth.routes.ts`, user choice) -> `authenticateUser` ->
+  200 UserMe (incl. onboardingStep) from the token only (no DB read). Admin `/auth/me` unchanged.
+- Login (user decision, 24 Oct) under `/login`, WhatsApp number only, two independent ways (FE picks):
+  - `POST /login/password { whatsappNumber, password }` -> argon2.verify; unknown number / no password /
+    wrong password = same 401 `INVALID_CREDENTIALS` (unknown number still runs a dummy argon2 verify =
+    same timing). No rate limit yet (later).
+  - `POST /login/request-otp { whatsappNumber }` -> unknown number 404 `USER_NOT_REGISTERED` (deliberate,
+    registration already reveals it) -> requestOtp WhatsApp, purpose `user_login` (migration `0006`) -> 429 cooldown.
+  - `POST /login/verify-otp { whatsappNumber, code }` -> verifyOtp(user_login) -> re-read user -> session.
+  - Role = is_trainer ? TRAINER : is_buyer ? BUYER : refused (admin-only rows). Only an ACTIVE account
+    status for that role gets a session, else 403 FORBIDDEN - checked only AFTER password/code is proven
+    (`utils/user-account.ts`). dal `findUserAuthByWhatsappNumber`.
+  - `UserOtpLoginDto` field renamed `otp` -> `code` (FE dummy + LoginPage updated).
+- `passwordSchema` max is now 64 (was 72 for bcrypt). `users.password` = argon2id.
+- `@trainerr/http` `getUniqueViolationConstraint`/FK variant unwrap `err.cause` (Drizzle 0.45 wraps
+  Postgres errors in DrizzleQueryError) - before this fix `assertNoUniqueViolation` never matched.
+- Tests (local-only, gitignored, local docker Postgres): `app/user-auth/register/register.test.ts`,
+  `app/user-auth/login/login.test.ts`; HTTP via `createApp().listen(0)` + fetch, WhatsApp sender mocked.
+
+## File storage + resume upload (user decision, 24 Oct)
+- Storage = S3 only (Cloudinary dropped). Dev = LocalStack S3 (`AWS_ENDPOINT_URL_OVERRIDE`, test keys);
+  real S3 = remove the override + real keys + `S3_BUCKET` (+ create the bucket) - env only, no code change.
+  Env: `S3_BUCKET` (default trainerr-uploads), `S3_REGION` (default AWS_REGION), `UPLOAD_TEMP_DIR`
+  (default tmp/uploads, gitignored), `RESUME_DOWNLOAD_URL_TTL_SECONDS` (900).
+- PB `src/utils/storage/`: `s3.ts` (`storage` singleton), `uploader.ts` (`resumeUploader` = file-upload
+  configured: field `file`, RESUME_MAX_MB, RESUME_FILE_EXTENSIONS, temp name `<userId>_<sanitized original
+  name>` - same name overwrites, user decision), `temp-dir.ts` (`prepareUploadTempDir` in server.ts:
+  creates the folder, deletes crash leftovers).
+- `POST /api/v1/trainer-onboarding/resume-upload` (module `app/trainer-onboarding/resume-upload/` with
+  `controllers/` + `services/`): authenticateUser -> `requireUserRole(TRAINER)` (new middleware) -> multer
+  -> controller (validates `uploadResumeDto { linkedinUrl? }` itself, inside try/finally that ALWAYS deletes
+  the temp file). Multipart: `file` (PDF/DOC/DOCX only, .txt dropped) + optional `linkedinUrl`.
+  Service: magic bytes must match the extension (400) -> S3 key `resumes/<userId>_resume.<ext>`
+  (fixed: re-upload overwrites) -> 503 `FILE_UPLOAD_FAILED` on S3 error (nothing in DB) -> ONE tx:
+  `ensureTrainerForUpdate` (creates trainers row on first upload + row lock), `source_resume_key`,
+  single `trainer_resume_links` row (update or insert, is_current), LinkedIn row in `trainer_profile_links`
+  (update or insert), `users.onboarding_step` advanced to 3 (forward only) -> DB failure deletes the S3
+  object unless the key was already referenced -> type change (.pdf -> .docx) deletes the old object.
+  201 `ResumeUploaded { resume: { key, name, size, type, downloadUrl, downloadUrlExpiresInSeconds }, linkedinUrl }`.
+- `GET /api/v1/trainer-onboarding/resume-upload` (same auth + TRAINER role): `ResumeDetails` = the SAME
+  shape as the POST answer (`resume: ResumeFile | null`, `linkedinUrl`) with a fresh signed link. Key +
+  LinkedIn from the DB; name / size / type from S3 `HeadObject` (`FileStorage.getObjectInfo`). The original
+  file name is stored as S3 metadata `original-name` (URI-encoded, user decision: no DB column); objects
+  without it fall back to `resume.<ext>`. No trainers row -> 200 `{ resume: null, linkedinUrl: null }`;
+  key in DB but object missing (LocalStack restart) -> resume null. Helpers in `resume-upload/utils/resume-file.ts`.
+- PUT `/steps/resume` dropped (user decision): POST resume-upload is the only write. FE NOT switched
+  (still the dummy, still says "TXT" in its copy).
+- Tests (local-only, real LocalStack + local Postgres): `resume-upload.test.ts`, `file-upload.test.ts`, `s3.test.ts`.
 
 ## search-service-worker
 Local: Express `/health` + SQS long-poll (5s backoff on receive errors). Prod: Lambda
@@ -214,8 +341,23 @@ batchSize 1, reportBatchItemFailures). Shared core `consumer/process-message.ts`
 ## frontend
 - Vite 8 + React 19, Tailwind v4, `@trainerr/ui` source-aliased (bucket 2); `types`/`enums`/`permissions` consumed as built dist via `optimizeDeps.include` (bucket 1 - build packages before `vite dev`).
 - Dev proxy `/api/v1` → `:4000` UNCHANGED (the refresh cookie Path must match what the browser sees).
-- **BACKEND-FREE FOR NOW (user decision, 09 Oct):** every query imports from `src/dummyapi/` (localStorage
-  users/sessions in `dummy-db.ts`, any OTP = `123456`); real `api/**/*.api.ts` files are kept but unused.
+- **Going live endpoint by endpoint (was all dummy, user decision 09 Oct).** LIVE (real backend):
+  `GET /user/auth/me` (`api/auth/me.queries.ts` -> `me.api.ts`) and trainer onboarding step 1 =
+  REGISTRATION (`pages/VerifyWhatsApp.tsx` -> `api/user-auth/register.queries.ts`: request-otp with the whole
+  form + role TRAINER, verify -> `startSession(UserSessionInfo)` -> step 2; 409 ALREADY_REGISTERED -> "Log in"
+  link), and the buyer/trainer LOGIN page (`app/auth/pages/LoginPage.tsx` -> `api/auth/user-login.api.ts`:
+  password, request-otp, verify-otp -> `startSession` -> `homePathFor`). Registered trainers start at onboarding_step 2. Step 1 stays open when signed in: it then shows the verified
+  WhatsApp number (Verified badge) + email from /me, read-only, with Continue (was: redirect away). The dummy
+  edit view + `PUT /steps/verify` are gone. Everything else
+  ADMIN login is the only dummy left (`src/dummyapi/auth/auth.dummy.ts` + slim `dummy-db.ts`, OTP `123456`;
+  every trainer/buyer dummy + `devSignInAs`/`?as=` + `verify-step.dto.ts` + ResumeStepData/saveResumeStepDto were
+  deleted, 24 Oct). Logout is LIVE: `POST /user/auth/logout` (inline in user-auth.routes.ts, open, always 200,
+  clears the cookie) <- `api/auth/logout.*` <- LogoutButton. Resume step (2) is LIVE:
+  `pages/ResumeUpload.tsx` -> `api/trainer-onboarding/resume-step.api.ts` - a chosen file stays in page state, "Continue"
+  sends ONE multipart POST (file + linkedinUrl), then reloads /me (cookie re-issued with step 3); a saved resume
+  shows as a download link ("Replace" picks a new file); no new file + unchanged link = Continue just moves on;
+  a changed link needs the file again. Paste-text and Skip removed; the AI "Build my profile" is v2.
+  Consequence: dummy sign-ins survive only until a reload (/me is real).
   The list of endpoints + contracts the FE needs (and which need backend changes) is
   `apps/frontend/need.api.ts` - append to it whenever a page needs a new endpoint.
 - Session (all roles) = backend-owned httpOnly session cookie (user decision, 09 Oct). The FE stores NO
@@ -257,7 +399,8 @@ HTTP app; winston only (no console.log in app code); one `.env` per app (APP_ENV
 - WATI in production: needs a tenant, access token and an approved OTP template (and a decision
   on one shared template vs. separate admin/trainer templates - separate needs new code).
 - Trainer auth beyond onboarding step 1 (trainer session/login, trainer records, who consumes the
-  verification token) - not decided. User login (password | email OTP) is deferred until accounts exist.
+  verification token) - not decided.
+- Rate limiting for user password login (per number + IP) - agreed to do later.
 - Re-hash OTPs before production (plaintext is V1-only).
 - SES in production: verified sender identity/domain, SES production access (out of sandbox), IAM
   permission `ses:SendEmail`. Not yet provisioned or tested.

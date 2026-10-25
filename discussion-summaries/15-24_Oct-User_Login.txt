@@ -1,0 +1,42 @@
+User Login (trainer/buyer) - 24 Oct
+
+Decisions (user)
+- Login by WhatsApp number + password OR WhatsApp number + WhatsApp OTP; the frontend picks one.
+- Unknown number on OTP request -> 404 "not registered, please sign up" (registration already reveals it).
+- Same session as registration: httpOnly cookie trainerr_session, RS256 JWT { userId, email, role }.
+- Paths under /api/v1/user/auth/login. Password-login rate limiting: later.
+
+Endpoints
+- POST /login/password { whatsappNumber, password }: argon2.verify. Unknown number / no password / wrong
+  password = same 401 INVALID_CREDENTIALS (dummy argon2 verify for unknown numbers -> same timing).
+- POST /login/request-otp { whatsappNumber }: 404 USER_NOT_REGISTERED if no trainer/buyer account ->
+  requestOtp (WhatsApp, purpose user_login) -> 429 on cooldown.
+- POST /login/verify-otp { whatsappNumber, code }: verifyOtp(user_login) -> re-read user -> session.
+- Both: role from is_trainer / is_buyer; account status for that role must be active, else 403 FORBIDDEN,
+  checked only after the password/code is proven. 200 { userId, email, role, onboardingStep } + cookie.
+
+Files
+- New: user-auth/login/ (login.routes.ts, login.dto.ts, login.test.ts); controllers/
+  login.password.controller.ts, login.request-otp.controller.ts, login.verify-otp.controller.ts;
+  services/ login.password.service.ts, login.request-otp.service.ts, login.verify-otp.service.ts;
+  utils/user-account.ts; migration 0006_user_login_otp_purpose.sql (+ meta).
+- Changed: user-auth.routes.ts (mount /login); enums OTP_PURPOSE.USER_LOGIN; types user-login.dto.ts
+  (otp -> code, comments), RegisteredUser -> UserSessionInfo (email nullable), API_ERROR_CODE.USER_NOT_REGISTERED;
+  dal findUserAuthByWhatsappNumber + UserAuthRecord; email.channel.ts wording; user-session.ts (email
+  nullable); register.verify.service.ts (type rename); FE dummy user-login.dummy.ts + LoginPage.tsx
+  (code field); need.api.ts; .gitignore; architecture skill.
+
+Verification
+- Typecheck clean (all packages), lint 0 errors (1 pre-existing warning), tests 46/46 (10 new).
+- Migration 0006 applied to LOCAL docker DB only - run db:migrate for Supabase.
+
+Open / next
+- Nothing reads trainerr_session yet (authenticate + /auth/me are admin-only).
+- No logout / refresh for the user session.
+- Rate limit password login (per number + IP).
+- FE still uses the dummy API and expects Me from login; switch to the real endpoints + UserSessionInfo.
+
+Follow-up: controllers/ and services/ split per flow -> controllers/{login,register}/, services/{login,register}/ (imports fixed). Typecheck clean, lint 0 errors, tests 46/46.
+Follow-up 2: controllers/ and services/ moved INSIDE each flow -> login/{controllers,services}/, register/{controllers,services}/; shared utils/ stays at user-auth/. Typecheck clean, lint 0 errors, tests 46/46.
+
+Follow-up: GET /user/auth/me (inline in user-auth.routes.ts) + authenticateUser middleware (cookie -> RS256 verify -> Zod claims; 401 AUTH_REQUIRED / AUTH_TOKEN_INVALID + cookie cleared). Token now { userId, email, whatsappNumber, role } = UserMe; UserSessionInfo gained whatsappNumber. New test user-auth.me.test.ts (6). Typecheck clean, lint 0 errors, tests 52/52.

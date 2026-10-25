@@ -8,7 +8,7 @@ import { ROUTE_PATHS } from "@/routes/route-paths";
 
 // A 401 on these means "wrong input" or "not signed in yet", not "session expired" -
 // let the caller see the real error.
-const NO_LOGOUT_URLS = ["/auth/admin-login", "/auth/otp/request", "/auth/user/", "/auth/me", "/trainer-verification/"];
+const NO_LOGOUT_URLS = ["/auth/admin-login", "/auth/otp/request", "/auth/user/", "/user/auth/", "/trainer-verification/"];
 
 // Any other 401 = the session cookie expired / was revoked: sign out locally and
 // send the user to where they sign in again (admins -> admin login, buyers/trainers -> /login).

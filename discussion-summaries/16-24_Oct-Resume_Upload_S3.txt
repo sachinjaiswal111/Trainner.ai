@@ -1,0 +1,50 @@
+Resume Upload + S3 (LocalStack) - 24 Oct
+
+Decisions (user)
+- Storage = S3 only (Cloudinary dropped). Dev = LocalStack S3 in docker; real S3 later via .env only.
+- All multer config lives in a package (@trainerr/file-upload); S3 in its own package (@trainerr/s3).
+- Temp file = "<userId>_<original file name>" (sanitized); same name -> multer overwrites.
+- S3 key = resumes/<userId>_resume.<ext>; re-upload overwrites (one resume per trainer).
+- PDF / DOC / DOCX only (TXT dropped).
+- First upload creates the trainers row: slug null, first_name null (made nullable), onboarding_path
+  default self_serve, application_status default submitted. Existing trainer -> update resume + LinkedIn.
+- Response has a signed link that downloads the resume on click, plus the LinkedIn URL.
+- onboarding_step moves to 3 (forward only). Frontend NOT changed.
+
+Endpoint: POST /api/v1/trainer-onboarding/resume-upload (trainer session cookie), multipart file + linkedinUrl?
+- authenticateUser -> requireUserRole(TRAINER) -> multer (temp folder) -> controller (validates linkedinUrl,
+  always deletes the temp file) -> service: magic bytes must match extension -> S3 PutObject -> one DB tx
+  (ensure trainer + lock, source_resume_key, trainer_resume_links upsert, LinkedIn trainer_profile_links
+  upsert, onboarding_step -> 3) -> 201 { resume: { key, name, size, type, downloadUrl, expiry }, linkedinUrl }.
+- Errors: 400 VALIDATION_FAILED, 401, 403, 503 FILE_UPLOAD_FAILED (nothing saved).
+
+Files
+- New packages: packages/file-upload (multer@2.5), packages/s3 (@aws-sdk/client-s3 + s3-request-presigner).
+- New backend: utils/storage/{s3.ts, uploader.ts, temp-dir.ts}, middlewares/require-user-role.middleware.ts,
+  app/trainer-onboarding/{trainer-onboarding.routes.ts, resume-upload/{routes, dto, test, controllers/, services/}}.
+- New DAL: trainers, trainer-resume-links, trainer-profile-links repositories; users.advanceOnboardingStep.
+- DB: migration 0007_trainer_onboarding_defaults.sql; seed linkedin link type; schema.js updated.
+- Types: RESUME_FILE_EXTENSIONS (no .txt), uploadResumeDto, ResumeUploaded, FILE_UPLOAD_FAILED.
+- Infra: docker-compose SERVICES=sqs,s3; scripts/localstack-init/create-buckets.sh.
+- Config: env.config.ts + .env.example (S3_BUCKET, S3_REGION, UPLOAD_TEMP_DIR, RESUME_DOWNLOAD_URL_TTL_SECONDS),
+  server.ts (prepareUploadTempDir), app.ts mount, .gitignore (tmp/ + tests), need.api.ts, architecture skill.
+
+Found + fixed
+- scripts/localstack-init/create-queues.sh had CRLF endings in the working copy (core.autocrlf=true) -> LocalStack
+  could not run it and created no SQS queues. Converted to LF (no git content diff). Will come back on a fresh
+  checkout unless a .gitattributes rule "*.sh text eol=lf" is added.
+
+Verification
+- Typecheck all packages clean, lint 0 errors, backend build OK.
+- Tests: backend 63/63 (11 new resume-upload), file-upload 13/13, s3 2/2 (real LocalStack).
+- Migration 0007 + seed applied to LOCAL docker DB only - run db:migrate + db:seed for Supabase.
+
+Open / next
+- Frontend switch to the real endpoint (and its "TXT" copy).
+- PUT /steps/resume (resume text, Skip, LinkedIn without a file) not built.
+- No column for the original file name (later downloads can't reuse it).
+- Real S3 bucket / IAM in production.
+
+Follow-up: GET /api/v1/trainer-onboarding/resume-upload (trainer only) returns the POST shape (ResumeDetails); original name stored as S3 metadata (no DB column), size/type via HeadObject; no upload yet -> 200 nulls. New: resume-details controller/service, utils/resume-file.ts, FileStorage.getObjectInfo + upload metadata. PUT /steps/resume dropped. Tests: backend 67/67, s3 3/3.
+
+Follow-up: onboardingStep added to the session JWT / UserMe (user chose token over DB read); resume upload re-issues the cookie when the step changes (advanceOnboardingStep now GREATEST + RETURNING). FE: frontend calls /user/auth/me (still dummy); `name` removed from Me + dashboard/home/app-shell/dummy data. Typecheck/lint clean, backend tests 67/67.

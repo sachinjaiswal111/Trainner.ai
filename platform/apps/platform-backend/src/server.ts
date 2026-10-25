@@ -3,6 +3,7 @@ import { shutdownTracing } from "@trainerr/tracing";
 import { createApp } from "./app";
 import { env } from "./config/env.config";
 import { logger } from "./logger";
+import { prepareUploadTempDir } from "./utils/storage/temp-dir";
 
 // Long-running server → real pool. A deployment-topology constant, not an env
 // var. (Per-invocation runtimes like the Lambda worker keep the default of 1.)
@@ -12,6 +13,7 @@ const GRACEFUL_SHUTDOWN_TIMEOUT_MS = 10_000;
 
 async function bootstrap(): Promise<void> {
   initDal(env.DATABASE_URL, { max: DB_POOL_MAX });
+  await prepareUploadTempDir();
 
   const app = createApp();
   const server = app.listen(env.PORT, () => {

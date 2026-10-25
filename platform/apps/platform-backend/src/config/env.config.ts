@@ -17,6 +17,8 @@ const envSchema = z
   JWT_REFRESH_SECRET: z.string().trim().min(32),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().default(15 * 60),
   REFRESH_TOKEN_TTL_SECONDS: z.coerce.number().default(7 * 24 * 60 * 60),
+  // User (trainer/buyer) session JWT lifetime - also the cookie maxAge.
+  USER_SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(7 * 24 * 60 * 60),
 
   // Admin sign-in OTPs are emailed. console = log locally (NOT sent; refused
   // when APP_ENV=production); ses = AWS SES.
@@ -55,6 +57,17 @@ const envSchema = z
   AWS_SECRET_ACCESS_KEY: z.string().trim().min(1),
   AWS_ENDPOINT_URL_OVERRIDE: z.string().trim().optional(), // LocalStack only
   SQS_QUEUE_URL: z.string().trim().optional(),
+
+  // File uploads. S3 = LocalStack in development (AWS_ENDPOINT_URL_OVERRIDE set,
+  // bucket created by scripts/localstack-init); real S3 = drop the override +
+  // real keys + real bucket. Same code either way.
+  S3_BUCKET: z.string().trim().min(1).default("trainerr-uploads"),
+  // Defaults to AWS_REGION.
+  S3_REGION: z.string().trim().min(1).optional(),
+  // Multer writes uploads here first; relative = from the app's working dir.
+  UPLOAD_TEMP_DIR: z.string().trim().min(1).default("tmp/uploads"),
+  // Lifetime of the signed resume download link in the upload response.
+  RESUME_DOWNLOAD_URL_TTL_SECONDS: z.coerce.number().int().positive().default(15 * 60),
 
   OTEL_SERVICE_NAME: z.string().trim().min(1),
   OTEL_SERVICE_NAMESPACE: z.string().trim().optional(),

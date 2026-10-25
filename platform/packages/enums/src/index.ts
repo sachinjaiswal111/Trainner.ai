@@ -32,13 +32,6 @@ export const ONBOARDING_PATH = {
 } as const;
 export type OnboardingPath = ValuesOf<typeof ONBOARDING_PATH>;
 
-export const ONBOARDING_STATUS = {
-  NOT_STARTED: "not_started",
-  IN_PROGRESS: "in_progress",
-  COMPLETED: "completed",
-} as const;
-export type OnboardingStatus = ValuesOf<typeof ONBOARDING_STATUS>;
-
 export const APPLICATION_STATUS = {
   NOT_REQUIRED: "not_required",
   SUBMITTED: "submitted",
@@ -78,6 +71,13 @@ export const AUDIENCE_LEVEL = {
 } as const;
 export type AudienceLevel = ValuesOf<typeof AUDIENCE_LEVEL>;
 
+// enum_profile_link_type.name values the app relies on (seeded by db:seed).
+// The table is open-ended (admin-approved additions); only these are looked up by name.
+export const PROFILE_LINK_TYPE = {
+  LINKEDIN: "linkedin",
+} as const;
+export type ProfileLinkType = ValuesOf<typeof PROFILE_LINK_TYPE>;
+
 // strict_enum_delivery_modes.name seed values.
 export const DELIVERY_MODE = {
   ONLINE: "online",
@@ -93,5 +93,11 @@ export const OTP_PURPOSE = {
   // Trainer onboarding step 1: proves possession of a WhatsApp number.
   // Independent of admin auth - never accepted by /auth endpoints.
   TRAINER_AUTH: "trainer_auth",
+  // User (trainer/buyer) registration: WhatsApp code proving the number
+  // before the users row is created (/user/auth/register only).
+  REGISTER: "register",
+  // User (trainer/buyer) OTP login: WhatsApp code to an existing account's number
+  // (/user/auth/login only).
+  USER_LOGIN: "user_login",
 } as const;
 export type OtpPurpose = ValuesOf<typeof OTP_PURPOSE>;

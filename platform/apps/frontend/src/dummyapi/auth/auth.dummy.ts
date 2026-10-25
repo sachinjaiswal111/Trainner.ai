@@ -1,21 +1,11 @@
 import { API_ERROR_CODE, type AdminLoginDto, type AdminOtpRequested, type RequestOtpDto } from "@trainerr/types";
-import { isAdminRole } from "@trainerr/permissions";
 import { dummyError, dummyRespond } from "../dummy-client";
-import { DUMMY_OTP, SEED_USERS, closeSession, openSession, requireCurrentUser, users, type SeedUserKey } from "../dummy-db";
+import { DUMMY_OTP, findAdminByEmail, toMe } from "../dummy-db";
 
-// DUMMY auth backend. Names/signatures = what `api/auth/*.api.ts` will export;
-// endpoints and contracts are listed in need.api.ts.
-
-// GET /auth/me  (session cookie) -> Me; 401 = not signed in
-export async function getMe() {
-  return dummyRespond(requireCurrentUser());
-}
-
-// POST /auth/logout
-export async function logout() {
-  closeSession();
-  return dummyRespond(null, "Signed out");
-}
+// DUMMY admin auth - the ONLY dummy left (admin login is not wired yet; every
+// trainer/buyer flow is on the real backend). Names/signatures = what
+// `api/auth/login.api.ts` / `request-otp.api.ts` export; see need.api.ts.
+// Note: /user/auth/me is real, so a dummy admin sign-in lasts only until reload.
 
 // POST /auth/otp/request { email }  (admin)
 export async function requestOtp(input: RequestOtpDto) {
@@ -26,14 +16,9 @@ export async function requestOtp(input: RequestOtpDto) {
   );
 }
 
-// POST /auth/admin-login { email, otp }  (admin) -> Me + sets the session cookie
+// POST /auth/admin-login { email, otp }  (admin) -> Me
 export async function login({ email, otp }: AdminLoginDto) {
-  const admin = users.all().find((u) => isAdminRole(u.role) && u.email === email.toLowerCase());
+  const admin = findAdminByEmail(email);
   if (!admin || otp !== DUMMY_OTP) throw dummyError(400, "Wrong code", API_ERROR_CODE.OTP_INVALID);
-  return dummyRespond(openSession(admin), "Signed in");
-}
-
-// DEV ONLY (no real endpoint): sign in as a seeded account, e.g. /?as=buyer.
-export function devSignInAs(key: string | null): void {
-  if (key && key in SEED_USERS) openSession(SEED_USERS[key as SeedUserKey]);
+  return dummyRespond(toMe(admin), "Signed in");
 }

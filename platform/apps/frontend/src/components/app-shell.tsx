@@ -16,7 +16,7 @@ export function AppShell() {
           <div className="flex items-center gap-3 text-sm">
             {me && (
               <span className="text-muted-foreground">
-                {me.name} · {me.role}
+                {me.email ?? me.whatsappNumber} · {me.role}
               </span>
             )}
             <LogoutButton redirectTo={ROUTE_PATHS.ADMIN_LOGIN} />

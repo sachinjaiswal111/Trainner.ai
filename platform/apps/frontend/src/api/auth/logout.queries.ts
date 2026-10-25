@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
-// DUMMY until the backend endpoint exists - then import from "./logout.api" instead.
-import { logout } from "@/dummyapi/auth/auth.dummy";
 import { endSession } from "@/lib/session";
+// REAL backend (POST /user/auth/logout).
+import { logout } from "./logout.api";
 
 export function useLogout() {
   return useMutation({

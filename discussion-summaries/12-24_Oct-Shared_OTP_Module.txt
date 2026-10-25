@@ -1,0 +1,23 @@
+Shared OTP module in platform-backend (24 Oct)
+
+Decisions (discussed first)
+- API work process (saved as memory): plan + why, file layout + why, how it works after, changed
+  files, why-comments in code. Files created one at a time, each after user permission.
+- OTP logic is used by admin login, user login, password change, trainer verify -> ONE shared core
+  (request + verify) with separate channels, not separate phone/email implementations.
+- Request and verify in separate files; one file per channel.
+- No console channel and no provider config in the OTP module: console/SES/WATI drivers and their
+  config stay in @trainerr/email / @trainerr/whatsapp (utils/email.ts, utils/whatsapp.ts).
+- Cooldown is returned (not thrown) so each caller decides silent 200 (admin) vs 429 (trainer/user).
+
+Done (apps/platform-backend/src/otp/, all new)
+- otp.types.ts, channels/email.channel.ts, channels/whatsapp.channel.ts, channels/index.ts,
+  otp.request.service.ts, otp.verify.service.ts, index.ts.
+- Backend typecheck + lint clean (one pre-existing warning: unused AdminLoginDto import in auth.routes.ts).
+- Architecture skill: PB folder structure + "Shared OTP module" section.
+
+Next
+- Switch AdminAuth + trainer-verification services to requestOtp/verifyOtp (then delete their copies
+  and AdminAuth/utils/admin-otp-email.ts). Existing APIs are unchanged until then.
+- Open: purpose list (user_login, password_reset, rename trainer_auth -> trainer_verify?) and the
+  password-reset channel; session model decision still blocks most remaining APIs.

@@ -3,7 +3,7 @@ import { meQuery } from "@/api/auth/me.queries";
 import { queryClient } from "@/lib/query-client";
 
 // The session itself is the httpOnly cookie (set/cleared by the backend);
-// the frontend only mirrors GET /auth/me in the query cache.
+// the frontend only mirrors GET /user/auth/me in the query cache.
 
 // Sign-in response = Me: cache it so guards don't refetch.
 export function startSession(me: Me) {

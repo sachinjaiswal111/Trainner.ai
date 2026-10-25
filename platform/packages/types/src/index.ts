@@ -1,4 +1,5 @@
 export * from "./common/pg-int.schema";
+export * from "./common/recipient";
 export * from "./common/phone.schema";
 export * from "./common/email.schema";
 export * from "./common/otp.schema";
@@ -12,8 +13,9 @@ export * from "./auth/request-otp.dto";
 export * from "./auth/auth-session";
 export * from "./auth/me";
 export * from "./auth/user-login.dto";
+export * from "./auth/user-register.dto";
+export * from "./auth/user-me";
 export * from "./trainer-verification/trainer-otp.dto";
 export * from "./trainer-onboarding/onboarding-progress";
-export * from "./trainer-onboarding/verify-step.dto";
 export * from "./trainer-onboarding/resume-step.dto";
 export * from "./messages/trainer-event.message";

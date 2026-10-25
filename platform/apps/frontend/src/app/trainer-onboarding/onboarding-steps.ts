@@ -2,7 +2,7 @@ import { ONBOARDING_FIRST_STEP, ONBOARDING_STEP_COUNT } from "@trainerr/types";
 import { ROUTE_PATHS } from "@/routes/route-paths";
 
 // Single source of truth for the trainer onboarding flow (order = progress-bar order).
-// `step` matches trainers.current_onboarding_step (1..ONBOARDING_STEP_COUNT).
+// `step` matches users.onboarding_step (1..ONBOARDING_STEP_COUNT).
 // To build a step: give it a `path` (route-paths.ts) and add its child route in router.tsx.
 export interface OnboardingStep {
   step: number;
@@ -25,7 +25,7 @@ if (ONBOARDING_STEPS.length !== ONBOARDING_STEP_COUNT) {
   throw new Error("ONBOARDING_STEPS must list every onboarding step");
 }
 
-// GET /auth/me `onboardingStep`: 1..ONBOARDING_STEP_COUNT = step to resume, beyond it = finished.
+// GET /user/auth/me `onboardingStep`: 1..ONBOARDING_STEP_COUNT = step to resume, beyond it = finished.
 export function isOnboardingComplete(onboardingStep: number): boolean {
   return onboardingStep > ONBOARDING_STEP_COUNT;
 }
