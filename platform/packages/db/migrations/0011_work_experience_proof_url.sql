@@ -1,0 +1,1 @@
+ALTER TABLE "trainer_work_experiences" ADD COLUMN "proof_url" text NOT NULL;

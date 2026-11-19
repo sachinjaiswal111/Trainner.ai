@@ -1,7 +1,7 @@
 // APIs the frontend needs from platform-backend.
 //
-// Every trainer/buyer endpoint below is LIVE (real backend). Only ADMIN login is still
-// served by a DUMMY in src/dummyapi/ (any OTP = 123456). Going live for an endpoint =
+// Each entry's `status` says whether it is LIVE or still served by a DUMMY in src/dummyapi/:
+// today only ADMIN login (any OTP = 123456). Going live for an endpoint =
 // add/adjust its src/api/<area>/<name>.api.ts (apiClient) and switch the import in the
 // matching *.queries.ts.
 //
@@ -181,8 +181,12 @@ export const NEEDED_APIS: NeededApi[] = [
       "saves the resume (S3 key resumes/<userId>_resume.<ext>, re-upload overwrites) + LinkedIn link, moves onboarding_step to 3. " +
       "downloadUrl = signed link that DOWNLOADS the file, valid downloadUrlExpiresInSeconds.",
   },
-  // Steps 3..7 (review draft, teaching, availability, proof, preview): add a GET + POST pair
-  // as each page's design lands.
+  // Step 3 (Profile details): basic-information + states/cities are LIVE and integrated (27 Oct) - removed
+  // from this list (contracts: @trainerr/types basic-info.dto.ts). Add the next sections here as they are designed.
+  // Step 3 - Work experience (+ countries, country states, employment types) is LIVE and integrated (28 Oct) -
+  // removed from this list (contracts: @trainerr/types work-experience.dto.ts).
+  // Step 4 (teaching) is LIVE (/trainer-onboarding/trainer-teaching, see the architecture skill).
+  // Steps 5..7 (availability, proof, preview): add a GET + PUT pair as each page's design lands.
 
   // ---------- User registration (trainer/buyer) - LIVE on the backend ----------
   {

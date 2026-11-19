@@ -51,6 +51,9 @@ export interface FileStorage {
   // Short-lived signed GET link. Opening it DOWNLOADS the file as `fileName`
   // (Content-Disposition: attachment) instead of displaying it. The bucket stays private.
   getDownloadUrl(key: string, fileName: string, expiresInSeconds: number): Promise<string>;
+  // Short-lived signed GET link the browser DISPLAYS (Content-Disposition: inline),
+  // e.g. as an <img> src. The bucket stays private.
+  getViewUrl(key: string, expiresInSeconds: number): Promise<string>;
 }
 
 // S3 rejected the request or was unreachable. Safe to log: only the SDK error
@@ -131,6 +134,15 @@ export function createS3Storage(config: S3StorageConfig, logger: Logger, client?
       return getSignedUrl(
         s3,
         new GetObjectCommand({ Bucket: config.bucket, Key: key, ResponseContentDisposition: attachmentDisposition(fileName) }),
+        { expiresIn: expiresInSeconds },
+      );
+    },
+
+    async getViewUrl(key, expiresInSeconds) {
+      // Signed locally like getDownloadUrl. The stored ContentType is served as-is.
+      return getSignedUrl(
+        s3,
+        new GetObjectCommand({ Bucket: config.bucket, Key: key, ResponseContentDisposition: "inline" }),
         { expiresIn: expiresInSeconds },
       );
     },

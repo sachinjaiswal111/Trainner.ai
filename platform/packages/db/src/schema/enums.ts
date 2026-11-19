@@ -2,9 +2,9 @@ import { pgEnum } from "drizzle-orm/pg-core";
 import {
   ACCOUNT_STATUS,
   APPLICATION_STATUS,
+  AUDIENCE_TYPE,
   CONTACT_TYPE,
   GENDER,
-  LANGUAGE_PROFICIENCY,
   ONBOARDING_PATH,
   OTP_PURPOSE,
   ROLE_CATEGORY,
@@ -18,7 +18,8 @@ export const accountStatusEnum = pgEnum("account_status", enumValues(ACCOUNT_STA
 export const genderEnum = pgEnum("gender", enumValues(GENDER));
 export const onboardingPathEnum = pgEnum("onboarding_path", enumValues(ONBOARDING_PATH));
 export const applicationStatusEnum = pgEnum("application_status", enumValues(APPLICATION_STATUS));
-export const languageProficiencyEnum = pgEnum("language_proficiency", enumValues(LANGUAGE_PROFICIENCY));
+// Whom the trainer teaches (trainer_audiences.audience_type). Addition beyond schema.js (text there).
+export const audienceTypeEnum = pgEnum("audience_type", enumValues(AUDIENCE_TYPE));
 export const roleCategoryEnum = pgEnum("role_category", enumValues(ROLE_CATEGORY));
 export const contactTypeEnum = pgEnum("contact_type", enumValues(CONTACT_TYPE));
 // Auth addition (not in schema.js).

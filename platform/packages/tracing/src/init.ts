@@ -27,6 +27,10 @@ export interface InitTracingOptions {
   deploymentEnvironment?: string;
   // Unset → ConsoleSpanExporter (spans print to stdout): works with zero infra.
   otlpEndpoint?: string;
+  // Only used when otlpEndpoint is unset. false = spans are not exported anywhere.
+  // Why: the console exporter prints ~40 KB per request; on a Windows terminal that
+  // blocks stdout and freezes the whole event loop. Default true (old behaviour).
+  consoleSpans?: boolean;
   // "batch" (default) for long-running servers. "simple" is REQUIRED for
   // Lambda, whose environment freezes between invocations.
   spanProcessorMode?: "batch" | "simple";
@@ -48,14 +52,18 @@ const DISABLED_AUTO_INSTRUMENTATIONS = [
 // OTel patches modules at require() time; instrumenting an already-loaded
 // module is a SILENT no-op. Call only from a dedicated entrypoint file.
 export function initTracing(options: InitTracingOptions): NodeSDK {
-  const exporter: SpanExporter = options.otlpEndpoint
+  const exportToConsole = !options.otlpEndpoint && options.consoleSpans !== false;
+  const exporter: SpanExporter | undefined = options.otlpEndpoint
     ? new OTLPTraceExporter({ url: `${options.otlpEndpoint}/v1/traces` })
-    : new ConsoleSpanExporter();
+    : exportToConsole
+      ? new ConsoleSpanExporter()
+      : undefined;
 
-  const spanProcessor: SpanProcessor =
-    options.spanProcessorMode === "simple"
-      ? new SimpleSpanProcessor(exporter)
-      : new BatchSpanProcessor(exporter);
+  // No exporter -> no processor: spans (and trace-context propagation, e.g. into SQS
+  // messages) still work, they are just not printed or sent.
+  const spanProcessors: SpanProcessor[] = exporter
+    ? [options.spanProcessorMode === "simple" ? new SimpleSpanProcessor(exporter) : new BatchSpanProcessor(exporter)]
+    : [];
 
   // No console fallback for logs - winston already prints to stdout.
   const logRecordProcessors: LogRecordProcessor[] = [];
@@ -76,7 +84,7 @@ export function initTracing(options: InitTracingOptions): NodeSDK {
         ...(options.deploymentEnvironment && { [ATTR_DEPLOYMENT_ENVIRONMENT]: options.deploymentEnvironment }),
       }),
     ),
-    spanProcessors: [spanProcessor],
+    spanProcessors,
     // An empty array is truthy and would register a processor-less global
     // LoggerProvider - pass undefined to stay a true no-op.
     logRecordProcessors: logRecordProcessors.length > 0 ? logRecordProcessors : undefined,

@@ -1,0 +1,1 @@
+ALTER TABLE "trainer_achievements" DROP COLUMN "url";

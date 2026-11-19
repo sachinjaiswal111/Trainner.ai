@@ -2,6 +2,7 @@ import { boolean, date, foreignKey, index, integer, pgTable, text, timestamp, un
 import { APPLICATION_STATUS, ONBOARDING_PATH } from "@trainerr/enums";
 import { timestamps } from "./_columns";
 import { applicationStatusEnum, genderEnum, onboardingPathEnum } from "./enums";
+import { enumCities } from "./locations";
 import { users } from "./users";
 
 export const TRAINERS_CONSTRAINTS = {
@@ -23,6 +24,12 @@ export const trainers = pgTable(
     middleName: text("middle_name"),
     lastName: text("last_name"),
     headline: text("headline"),
+    // Additions beyond schema.js (Basic information): free-text bio, and the city the
+    // trainer is based in (state + country come from the city; may be a PENDING city).
+    about: text("about"),
+    // Addition beyond schema.js (Teaching step): the one thing the trainer is known for, in a sentence.
+    signatureSpecialization: text("signature_specialization"),
+    cityId: integer("city_id"),
     gender: genderEnum("gender"),
     dateOfBirth: date("date_of_birth", { mode: "string" }),
     // Defaults = a self-registered trainer (user decision, 24 Oct). Sales-led /
@@ -46,7 +53,9 @@ export const trainers = pgTable(
     foreignKey({ name: "fk_trainers_user_id", columns: [t.userId], foreignColumns: [users.id] }),
     foreignKey({ name: "fk_trainers_verified_by_user_id", columns: [t.verifiedByUserId], foreignColumns: [users.id] }),
     foreignKey({ name: "fk_trainers_created_by_user_id", columns: [t.createdByUserId], foreignColumns: [users.id] }),
+    foreignKey({ name: "fk_trainers_city_id", columns: [t.cityId], foreignColumns: [enumCities.id] }),
     unique(TRAINERS_CONSTRAINTS.UQ_SLUG.key).on(t.slug),
+    index("idx_trainers_city_id").on(t.cityId),
     index("idx_trainers_verified_by_user_id").on(t.verifiedByUserId),
     index("idx_trainers_created_by_user_id").on(t.createdByUserId),
   ],

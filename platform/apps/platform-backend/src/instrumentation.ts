@@ -10,6 +10,7 @@ initTracing({
   serviceNamespace: env.OTEL_SERVICE_NAMESPACE,
   deploymentEnvironment: env.OTEL_DEPLOYMENT_ENVIRONMENT,
   otlpEndpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT,
+  consoleSpans: env.OTEL_CONSOLE_SPANS,
 });
 
 void import("./server");

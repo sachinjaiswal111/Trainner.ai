@@ -10,6 +10,7 @@ export const ROUTE_PATHS = {
   TRAINER_ONBOARDING: "/trainer/onboarding", // layout; steps below (see onboarding-steps.ts)
   TRAINER_ONBOARDING_VERIFY_WHATSAPP: "/trainer/onboarding/verify-whatsapp",
   TRAINER_ONBOARDING_RESUME_UPLOAD: "/trainer/onboarding/resume-upload",
-  TRAINER_ONBOARDING_REVIEW: "/trainer/onboarding/review", // step 3 - dummy page until designed
+  TRAINER_ONBOARDING_PROFILE_DETAILS: "/trainer/onboarding/profile-details", // step 3
+  TRAINER_ONBOARDING_TEACHING: "/trainer/onboarding/teaching", // step 4 (dummy page until it is designed)
   TRAINER_HOME: "/trainer/home", // trainer home once onboarding is finished (dummy page for now)
 } as const;
