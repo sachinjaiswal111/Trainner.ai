@@ -68,11 +68,19 @@ const envSchema = z
   UPLOAD_TEMP_DIR: z.string().trim().min(1).default("tmp/uploads"),
   // Lifetime of the signed resume download link in the upload response.
   RESUME_DOWNLOAD_URL_TTL_SECONDS: z.coerce.number().int().positive().default(15 * 60),
+  // Lifetime of the signed profile-photo VIEW link (inline, used as <img src>).
+  AVATAR_URL_TTL_SECONDS: z.coerce.number().int().positive().default(15 * 60),
+  // Lifetime of the signed work-experience proof DOWNLOAD link.
+  PROOF_DOWNLOAD_URL_TTL_SECONDS: z.coerce.number().int().positive().default(15 * 60),
 
   OTEL_SERVICE_NAME: z.string().trim().min(1),
   OTEL_SERVICE_NAMESPACE: z.string().trim().optional(),
   OTEL_DEPLOYMENT_ENVIRONMENT: z.string().trim().optional(),
   OTEL_EXPORTER_OTLP_ENDPOINT: z.string().trim().optional(),
+  // No OTLP endpoint: "true" prints every span to stdout (very noisy, can freeze a Windows
+  // terminal), "false" (default) drops them. winston logs print either way.
+  // Not z.coerce.boolean(): it turns the string "false" into true.
+  OTEL_CONSOLE_SPANS: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   // Read directly from process.env by the OTLP exporter (auth headers).
   OTEL_EXPORTER_OTLP_HEADERS: z.string().trim().optional(),
   })

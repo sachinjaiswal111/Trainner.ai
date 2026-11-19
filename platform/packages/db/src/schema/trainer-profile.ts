@@ -1,56 +1,100 @@
 import { boolean, foreignKey, index, integer, numeric, pgTable, serial, text, unique } from "drizzle-orm/pg-core";
-import type { AudienceLevel } from "@trainerr/enums";
 import { timestamps } from "./_columns";
-import { contactTypeEnum, languageProficiencyEnum } from "./enums";
-import { enumLanguages, enumProfileLinkType, strictEnumUrlMaterialType } from "./lookups";
+import { audienceTypeEnum, contactTypeEnum } from "./enums";
+import { enumLanguages, enumProfileLinkType, enumStreams, enumTrainingKinds, strictEnumUrlMaterialType } from "./lookups";
 import { trainers } from "./trainers";
 
-export const trainerLanguagesSpoken = pgTable(
-  "trainer_languages_spoken",
-  {
-    id: serial("id").primaryKey(),
-    trainerId: integer("trainer_id").notNull(),
-    languageId: integer("language_id").notNull(),
-    proficiencyLevel: languageProficiencyEnum("proficiency_level"),
-    ...timestamps(),
-  },
-  (t) => [
-    foreignKey({ name: "fk_trainer_languages_spoken_trainer_id", columns: [t.trainerId], foreignColumns: [trainers.userId] }),
-    foreignKey({ name: "fk_trainer_languages_spoken_language_id", columns: [t.languageId], foreignColumns: [enumLanguages.id] }),
-    index("idx_trainer_languages_spoken_trainer_id").on(t.trainerId),
-    index("idx_trainer_languages_spoken_language_id").on(t.languageId),
-  ],
-);
+export const TRAINER_AUDIENCES_CONSTRAINTS = {
+  UQ_TRAINER_AUDIENCE: { key: "uq_trainer_audiences_trainer_id_audience_type", message: "This audience is already on your list" },
+} as const;
 
-export const trainerLanguagesInstruction = pgTable(
-  "trainer_languages_instruction",
-  {
-    id: serial("id").primaryKey(),
-    trainerId: integer("trainer_id").notNull(),
-    languageId: integer("language_id").notNull(),
-    proficiencyLevel: languageProficiencyEnum("proficiency_level"),
-    ...timestamps(),
-  },
-  (t) => [
-    foreignKey({ name: "fk_trainer_languages_instruction_trainer_id", columns: [t.trainerId], foreignColumns: [trainers.userId] }),
-    foreignKey({ name: "fk_trainer_languages_instruction_language_id", columns: [t.languageId], foreignColumns: [enumLanguages.id] }),
-    index("idx_trainer_languages_instruction_trainer_id").on(t.trainerId),
-    index("idx_trainer_languages_instruction_language_id").on(t.languageId),
-  ],
-);
-
+// Whom the trainer trains (step 4): ONE row per trainer and audience type. Replaces the old
+// text column audience_level (schema.js) - an addition beyond schema.js (migrations 0018-0019).
 export const trainerAudiences = pgTable(
   "trainer_audiences",
   {
     id: serial("id").primaryKey(),
     trainerId: integer("trainer_id").notNull(),
-    // Plain text in schema.js; typed at compile time only.
-    audienceLevel: text("audience_level").$type<AudienceLevel>().notNull(),
+    audienceType: audienceTypeEnum("audience_type").notNull(),
     ...timestamps(),
   },
   (t) => [
     foreignKey({ name: "fk_trainer_audiences_trainer_id", columns: [t.trainerId], foreignColumns: [trainers.userId] }),
+    unique(TRAINER_AUDIENCES_CONSTRAINTS.UQ_TRAINER_AUDIENCE.key).on(t.trainerId, t.audienceType),
     index("idx_trainer_audiences_trainer_id").on(t.trainerId),
+  ],
+);
+
+export const TRAINER_TEACHING_LANGUAGES_CONSTRAINTS = {
+  UQ_TRAINER_LANGUAGE: {
+    key: "uq_trainer_teaching_languages_trainer_id_language_id",
+    message: "This language is already on your list",
+  },
+} as const;
+
+// Languages the trainer TEACHES in (step 4). No level - the row is the whole answer.
+// Replaces trainer_languages_spoken / _instruction (migrations 0018-0020).
+export const trainerTeachingLanguages = pgTable(
+  "trainer_teaching_languages",
+  {
+    id: serial("id").primaryKey(),
+    trainerId: integer("trainer_id").notNull(),
+    languageId: integer("language_id").notNull(),
+    ...timestamps(),
+  },
+  (t) => [
+    foreignKey({ name: "fk_trainer_teaching_languages_trainer_id", columns: [t.trainerId], foreignColumns: [trainers.userId] }),
+    foreignKey({ name: "fk_trainer_teaching_languages_language_id", columns: [t.languageId], foreignColumns: [enumLanguages.id] }),
+    unique(TRAINER_TEACHING_LANGUAGES_CONSTRAINTS.UQ_TRAINER_LANGUAGE.key).on(t.trainerId, t.languageId),
+    index("idx_trainer_teaching_languages_trainer_id").on(t.trainerId),
+    index("idx_trainer_teaching_languages_language_id").on(t.languageId),
+  ],
+);
+
+export const TRAINER_TRAINING_KINDS_CONSTRAINTS = {
+  UQ_TRAINER_KIND: {
+    key: "uq_trainer_training_kinds_trainer_id_training_kind_id",
+    message: "This training kind is already on your list",
+  },
+} as const;
+
+// Kinds of training the trainer runs (step 4). Join table to enum_training_kinds.
+export const trainerTrainingKinds = pgTable(
+  "trainer_training_kinds",
+  {
+    id: serial("id").primaryKey(),
+    trainerId: integer("trainer_id").notNull(),
+    trainingKindId: integer("training_kind_id").notNull(),
+    ...timestamps(),
+  },
+  (t) => [
+    foreignKey({ name: "fk_trainer_training_kinds_trainer_id", columns: [t.trainerId], foreignColumns: [trainers.userId] }),
+    foreignKey({ name: "fk_trainer_training_kinds_training_kind_id", columns: [t.trainingKindId], foreignColumns: [enumTrainingKinds.id] }),
+    unique(TRAINER_TRAINING_KINDS_CONSTRAINTS.UQ_TRAINER_KIND.key).on(t.trainerId, t.trainingKindId),
+    index("idx_trainer_training_kinds_trainer_id").on(t.trainerId),
+    index("idx_trainer_training_kinds_training_kind_id").on(t.trainingKindId),
+  ],
+);
+
+export const TRAINER_STREAMS_CONSTRAINTS = {
+  UQ_TRAINER_STREAM: { key: "uq_trainer_streams_trainer_id_stream_id", message: "This stream is already on your list" },
+} as const;
+
+// Streams the trainer teaches (step 4). Join table to enum_streams.
+export const trainerStreams = pgTable(
+  "trainer_streams",
+  {
+    id: serial("id").primaryKey(),
+    trainerId: integer("trainer_id").notNull(),
+    streamId: integer("stream_id").notNull(),
+    ...timestamps(),
+  },
+  (t) => [
+    foreignKey({ name: "fk_trainer_streams_trainer_id", columns: [t.trainerId], foreignColumns: [trainers.userId] }),
+    foreignKey({ name: "fk_trainer_streams_stream_id", columns: [t.streamId], foreignColumns: [enumStreams.id] }),
+    unique(TRAINER_STREAMS_CONSTRAINTS.UQ_TRAINER_STREAM.key).on(t.trainerId, t.streamId),
+    index("idx_trainer_streams_trainer_id").on(t.trainerId),
+    index("idx_trainer_streams_stream_id").on(t.streamId),
   ],
 );
 
@@ -127,7 +171,8 @@ export const TRAINER_EXPECTED_COMPENSATION_CONSTRAINTS = {
   UQ_TRAINER_ID: { key: "uq_trainer_expected_compensation_trainer_id", message: "Compensation already exists for this trainer" },
 } as const;
 
-// PRIVATE compensation - never public. ONLY per-hour and per-day are stored.
+// PRIVATE compensation - never public. Per-hour and per-day amounts + whether the trainer is
+// open to negotiation (is_negotiable: addition beyond schema.js, migration 0015).
 export const trainerExpectedCompensation = pgTable(
   "trainer_expected_compensation",
   {
@@ -135,6 +180,7 @@ export const trainerExpectedCompensation = pgTable(
     trainerId: integer("trainer_id").notNull(),
     perHour: numeric("per_hour"),
     perDay: numeric("per_day"),
+    isNegotiable: boolean("is_negotiable").notNull().default(false),
     ...timestamps(),
   },
   (t) => [

@@ -106,12 +106,20 @@ export const router = createBrowserRouter([
               })),
           },
           {
-            // Step 3 not designed yet: the dummy page, inside the onboarding layout.
-            path: ROUTE_PATHS.TRAINER_ONBOARDING_REVIEW,
+            path: ROUTE_PATHS.TRAINER_ONBOARDING_PROFILE_DETAILS,
             loader: requireOnboardingStep(3),
             lazy: () =>
-              import("@/app/auth/DummyPage").then((m) => ({
-                Component: () => <m.default embedded />,
+              import("@/app/trainer-onboarding/pages/profile-details/ProfileDetails").then((m) => ({
+                Component: m.default,
+              })),
+          },
+          {
+            // Step 4 "Teaching": skills, audiences, languages, kinds of training, streams, signature line.
+            path: ROUTE_PATHS.TRAINER_ONBOARDING_TEACHING,
+            loader: requireOnboardingStep(4),
+            lazy: () =>
+              import("@/app/trainer-onboarding/pages/teaching/TeachingPage").then((m) => ({
+                Component: m.default,
               })),
           },
         ],

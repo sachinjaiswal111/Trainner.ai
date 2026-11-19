@@ -1,4 +1,5 @@
-import { boolean, date, foreignKey, index, integer, numeric, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { boolean, check, date, foreignKey, index, integer, numeric, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
 import { timestamps } from "./_columns";
 import { roleCategoryEnum } from "./enums";
 import { enumCities } from "./locations";
@@ -32,8 +33,9 @@ export const trainerWorkExperiences = pgTable(
     isOngoing: boolean("is_ongoing").notNull(),
     description: text("description"),
     displayOrder: integer("display_order").notNull().default(0),
-    // Object-storage key/URL.
-    certificateUrl: text("certificate_url"),
+    // Addition beyond schema.js (replaces certificate_url, user decision): object-storage KEY of the
+    // proof file (salary slip, offer letter, pay slip... - JPG/PNG/PDF/DOC/DOCX). Required.
+    proofUrl: text("proof_url").notNull(),
     isVerified: boolean("is_verified").notNull().default(false),
     ...timestamps(),
   },
@@ -63,10 +65,14 @@ export const trainerEducations = pgTable(
     startDate: date("start_date", { mode: "string" }).notNull(),
     endDate: date("end_date", { mode: "string" }),
     isOngoing: boolean("is_ongoing").notNull(),
+    // The grade's value; its scale is grade_type (addition beyond schema.js, migration 0013):
+    // "percentage" (0-100) or "cgpa" (0-10). Both null = not given.
     percentage: numeric("percentage"),
+    gradeType: text("grade_type").$type<"percentage" | "cgpa">(),
+    // 0 = the trainer's highest degree; the list is shown in this order.
     displayOrder: integer("display_order").notNull().default(0),
-    // Object-storage key/URL.
-    certificateUrl: text("certificate_url"),
+    // Proof (degree certificate / marksheet) S3 key - REQUIRED (migration 0013; schema.js updated).
+    certificateUrl: text("certificate_url").notNull(),
     isVerified: boolean("is_verified").notNull().default(false),
     ...timestamps(),
   },
@@ -81,6 +87,10 @@ export const trainerEducations = pgTable(
     index("idx_trainer_educations_field_of_study_id").on(t.fieldOfStudyId),
     index("idx_trainer_educations_specialization_id").on(t.specializationId),
     index("idx_trainer_educations_institution_id").on(t.institutionId),
+    check(
+      "chk_trainer_educations_grade_type",
+      sql`(${t.gradeType} IS NULL AND ${t.percentage} IS NULL) OR (${t.gradeType} = 'percentage' AND ${t.percentage} > 0 AND ${t.percentage} <= 100) OR (${t.gradeType} = 'cgpa' AND ${t.percentage} > 0 AND ${t.percentage} <= 10)`,
+    ),
   ],
 );
 
@@ -94,11 +104,17 @@ export const trainerCertifications = pgTable(
     issueDate: date("issue_date", { mode: "string" }).notNull(),
     expiryDate: date("expiry_date", { mode: "string" }),
     doesExpire: boolean("does_expire").notNull(),
+    // Verification link (https).
     url: text("url"),
+    // Additions beyond schema.js (migration 0015): the credential ID shown on the certificate,
+    // and the certificate FILE's S3 key. A file OR a link is required (chk below).
+    credentialId: text("credential_id"),
+    certificateFileUrl: text("certificate_file_url"),
     isVerified: boolean("is_verified").notNull().default(false),
     ...timestamps(),
   },
   (t) => [
+    check("chk_trainer_certifications_proof", sql`${t.certificateFileUrl} IS NOT NULL OR ${t.url} IS NOT NULL`),
     foreignKey({ name: "fk_trainer_certifications_trainer_id", columns: [t.trainerId], foreignColumns: [trainers.userId] }),
     foreignKey({ name: "fk_trainer_certifications_certification_id", columns: [t.certificationId], foreignColumns: [enumCertifications.id] }),
     foreignKey({ name: "fk_trainer_certifications_issuer_id", columns: [t.issuerId], foreignColumns: [enumIssuers.id] }),
@@ -116,7 +132,10 @@ export const trainerAchievements = pgTable(
     title: text("title").notNull(),
     description: text("description"),
     dateOfAchievement: date("date_of_achievement", { mode: "string" }),
-    url: text("url"),
+    // Additions beyond schema.js (migrations 0014 drop url + 0015): who gave it (required) and
+    // an optional proof FILE's S3 key (replaces the old free `url`).
+    awardedBy: text("awarded_by").notNull(),
+    proofUrl: text("proof_url"),
     isVerified: boolean("is_verified").notNull().default(false),
     ...timestamps(),
   },

@@ -8,7 +8,9 @@ export default defineConfig({
   resolve: {
     alias: [
       {
-        find: /^@trainerr\/(ui)$/,
+        // enums: plain constants, served from source so a rebuilt dist can't leave a
+        // stale pre-bundled copy in the browser (it once lost AUDIENCE_TYPE that way).
+        find: /^@trainerr\/(ui|enums)$/,
         replacement: path.resolve(__dirname, "../../packages") + "/$1/src/index.ts",
       },
       { find: "@", replacement: path.resolve(__dirname, "./src") },
@@ -38,8 +40,7 @@ export default defineConfig({
       "react-dom/client", // Add this
       "@tanstack/react-query",
       "@trainerr/permissions", 
-      "@trainerr/types", 
-      "@trainerr/enums"
+      "@trainerr/types",
     ],
   },
 });

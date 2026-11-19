@@ -14,8 +14,8 @@ export interface OnboardingStep {
 export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
   { step: 1, id: "verify", label: "Verify", path: ROUTE_PATHS.TRAINER_ONBOARDING_VERIFY_WHATSAPP },
   { step: 2, id: "resume", label: "Your resume", path: ROUTE_PATHS.TRAINER_ONBOARDING_RESUME_UPLOAD },
-  { step: 3, id: "review", label: "Review draft", path: ROUTE_PATHS.TRAINER_ONBOARDING_REVIEW }, // dummy page for now
-  { step: 4, id: "teaching", label: "Teaching" },
+  { step: 3, id: "profile-details", label: "Profile details", path: ROUTE_PATHS.TRAINER_ONBOARDING_PROFILE_DETAILS },
+  { step: 4, id: "teaching", label: "Teaching", path: ROUTE_PATHS.TRAINER_ONBOARDING_TEACHING }, // dummy page for now
   { step: 5, id: "availability", label: "Availability" },
   { step: 6, id: "proof", label: "Proof" },
   { step: 7, id: "preview", label: "Preview" },

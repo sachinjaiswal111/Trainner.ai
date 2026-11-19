@@ -41,13 +41,6 @@ export const APPLICATION_STATUS = {
 } as const;
 export type ApplicationStatus = ValuesOf<typeof APPLICATION_STATUS>;
 
-export const LANGUAGE_PROFICIENCY = {
-  LOW: "low",
-  BASIC: "basic",
-  PROFICIENT: "proficient",
-} as const;
-export type LanguageProficiency = ValuesOf<typeof LANGUAGE_PROFICIENCY>;
-
 export const ROLE_CATEGORY = {
   INDUSTRY: "industry",
   TRAINING: "training",
@@ -62,14 +55,15 @@ export const CONTACT_TYPE = {
 } as const;
 export type ContactType = ValuesOf<typeof CONTACT_TYPE>;
 
-// trainer_audiences.audience_level is plain `text` in schema.js; typed via .$type<>().
-export const AUDIENCE_LEVEL = {
-  K12: "K-12",
-  UG: "UG",
-  PG: "PG",
-  WORKING_PROFESSIONALS: "Working professionals",
+// trainer_audiences.audience_type: a Postgres enum (one row per trainer and audience). The
+// screen labels (K-12, Undergraduates, ...) live in the frontend; the codes are stable.
+export const AUDIENCE_TYPE = {
+  K12: "k12",
+  UG: "ug",
+  PG: "pg",
+  WORKING_PROFESSIONALS: "working_professionals",
 } as const;
-export type AudienceLevel = ValuesOf<typeof AUDIENCE_LEVEL>;
+export type AudienceType = ValuesOf<typeof AUDIENCE_TYPE>;
 
 // enum_profile_link_type.name values the app relies on (seeded by db:seed).
 // The table is open-ended (admin-approved additions); only these are looked up by name.

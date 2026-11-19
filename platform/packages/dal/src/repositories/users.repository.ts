@@ -121,3 +121,17 @@ export async function incrementTokenVersion(id: number, db: DbClient = getDb()):
     await db.update(users).set({ tokenVersion: sql`${users.tokenVersion} + 1` }).where(eq(users.id, id));
   }, ATTRS);
 }
+
+// users.avatar_url holds the object-storage KEY of the profile photo (null = none).
+export async function findAvatarKey(userId: number, db: DbClient = getDb()): Promise<string | null> {
+  return withSpan("db.users.findAvatarKey", async () => {
+    const [row] = await db.select({ avatarUrl: users.avatarUrl }).from(users).where(eq(users.id, userId)).limit(1);
+    return row?.avatarUrl ?? null;
+  }, ATTRS);
+}
+
+export async function setAvatarKey(userId: number, key: string, db: DbClient = getDb()): Promise<void> {
+  return withSpan("db.users.setAvatarKey", async () => {
+    await db.update(users).set({ avatarUrl: key }).where(eq(users.id, userId));
+  }, ATTRS);
+}

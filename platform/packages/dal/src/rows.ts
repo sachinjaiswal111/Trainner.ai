@@ -9,6 +9,8 @@ import type {
   strictEnumStates,
   enumCities,
   enumLanguages,
+  enumTrainingKinds,
+  enumStreams,
   enumCompanies,
   enumDesignations,
   enumSkills,
@@ -36,8 +38,9 @@ import type {
   trainerAccountLogs,
   trainerVerificationLogs,
   trainerAdminCreationLogs,
-  trainerLanguagesSpoken,
-  trainerLanguagesInstruction,
+  trainerTeachingLanguages,
+  trainerTrainingKinds,
+  trainerStreams,
   trainerAudiences,
   trainerDemoMaterials,
   trainerContactDetails,
@@ -50,7 +53,6 @@ import type {
   trainerEducationalSkills,
   trainerCertificationSkills,
   trainerAchievementSkills,
-  trainerTrainingTopics,
   trainers,
   users,
 } from "@trainerr/db";
@@ -69,6 +71,10 @@ export type EnumCitiesRow = typeof enumCities.$inferSelect;
 export type NewEnumCitiesRow = typeof enumCities.$inferInsert;
 export type EnumLanguagesRow = typeof enumLanguages.$inferSelect;
 export type NewEnumLanguagesRow = typeof enumLanguages.$inferInsert;
+export type EnumTrainingKindsRow = typeof enumTrainingKinds.$inferSelect;
+export type NewEnumTrainingKindsRow = typeof enumTrainingKinds.$inferInsert;
+export type EnumStreamsRow = typeof enumStreams.$inferSelect;
+export type NewEnumStreamsRow = typeof enumStreams.$inferInsert;
 export type EnumCompaniesRow = typeof enumCompanies.$inferSelect;
 export type NewEnumCompaniesRow = typeof enumCompanies.$inferInsert;
 export type EnumDesignationsRow = typeof enumDesignations.$inferSelect;
@@ -123,10 +129,12 @@ export type TrainerVerificationLogsRow = typeof trainerVerificationLogs.$inferSe
 export type NewTrainerVerificationLogsRow = typeof trainerVerificationLogs.$inferInsert;
 export type TrainerAdminCreationLogsRow = typeof trainerAdminCreationLogs.$inferSelect;
 export type NewTrainerAdminCreationLogsRow = typeof trainerAdminCreationLogs.$inferInsert;
-export type TrainerLanguagesSpokenRow = typeof trainerLanguagesSpoken.$inferSelect;
-export type NewTrainerLanguagesSpokenRow = typeof trainerLanguagesSpoken.$inferInsert;
-export type TrainerLanguagesInstructionRow = typeof trainerLanguagesInstruction.$inferSelect;
-export type NewTrainerLanguagesInstructionRow = typeof trainerLanguagesInstruction.$inferInsert;
+export type TrainerTeachingLanguagesRow = typeof trainerTeachingLanguages.$inferSelect;
+export type NewTrainerTeachingLanguagesRow = typeof trainerTeachingLanguages.$inferInsert;
+export type TrainerTrainingKindsRow = typeof trainerTrainingKinds.$inferSelect;
+export type NewTrainerTrainingKindsRow = typeof trainerTrainingKinds.$inferInsert;
+export type TrainerStreamsRow = typeof trainerStreams.$inferSelect;
+export type NewTrainerStreamsRow = typeof trainerStreams.$inferInsert;
 export type TrainerAudiencesRow = typeof trainerAudiences.$inferSelect;
 export type NewTrainerAudiencesRow = typeof trainerAudiences.$inferInsert;
 export type TrainerDemoMaterialsRow = typeof trainerDemoMaterials.$inferSelect;
@@ -151,8 +159,6 @@ export type TrainerCertificationSkillsRow = typeof trainerCertificationSkills.$i
 export type NewTrainerCertificationSkillsRow = typeof trainerCertificationSkills.$inferInsert;
 export type TrainerAchievementSkillsRow = typeof trainerAchievementSkills.$inferSelect;
 export type NewTrainerAchievementSkillsRow = typeof trainerAchievementSkills.$inferInsert;
-export type TrainerTrainingTopicsRow = typeof trainerTrainingTopics.$inferSelect;
-export type NewTrainerTrainingTopicsRow = typeof trainerTrainingTopics.$inferInsert;
 export type TrainersRow = typeof trainers.$inferSelect;
 export type NewTrainersRow = typeof trainers.$inferInsert;
 export type UsersRow = typeof users.$inferSelect;
